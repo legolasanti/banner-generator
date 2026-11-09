@@ -169,7 +169,7 @@
 .pu-hit--logo { cursor: pointer; border-radius: calc(4px / var(--pu-scale, 1)); }
 .pu-hit--logo.is-empty { outline: calc(1.5px / var(--pu-scale, 1)) dashed #b9b9b9; }
 .pu-hit--logo.is-empty:hover { outline-color: var(--color-primary); }
-.pu-hit--logo .pu-hit__empty { padding-top: 0; color: #8a8a8a; }
+.pu-hit--logo .pu-hit__empty { padding-top: 0; color: var(--color-text-tertiary); }
 .pu-hit--logo.is-empty .pu-hit__empty { display: flex; }
 
 .pu-hit__tag,

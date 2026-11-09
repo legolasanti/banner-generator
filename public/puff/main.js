@@ -230,6 +230,16 @@
     return names ? names.sanitizeFilename(raw) : raw;
   }
 
+  // The server's rule (normalizeClickUrl): a whole http(s) address.
+  var LINK_RE = /^https?:\/\/[^\s/]+\.[^\s/]+/;
+
+  /** What is wrong with story i's link, or "" (blank is fine for Sak 2 and 3). */
+  function linkError(i) {
+    var link = state.doc.slots[i].link;
+    if (!link || LINK_RE.test(link)) return "";
+    return "Ikke en gyldig lenke. Lim inn hele adressen med https:// foran, f.eks. https://www.abcnyheter.no/…";
+  }
+
   /** What still stands between the form and an export, or "". */
   function missing() {
     var uploading = state.busySlots.some(function (b) { return b != null; });
@@ -241,6 +251,9 @@
       if (!s.headline) return name + " mangler overskrift.";
     }
     if (!state.doc.slots[0].link) return "Hovedsaken mangler lenke.";
+    for (var j = 0; j < state.doc.slots.length; j++) {
+      if (linkError(j)) return Ad.SLOTS[j].name + ": lenken er ikke gyldig – se feltet under Tekst og lenker.";
+    }
     return "";
   }
 
@@ -349,6 +362,7 @@
     set: set,
     fileBase: fileBase,
     missing: missing,
+    linkError: linkError,
     generate: generate,
   };
 

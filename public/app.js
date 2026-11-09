@@ -184,6 +184,8 @@
   };
 
   const IMAGE_MIME_RE = /^image\/(jpeg|png|webp|avif|gif)$/;
+  // A banner at least this wide takes a preview row of its own.
+  const WIDE_PREVIEW = 700;
 
   // -------- element refs ----------------------------------------------------
   const el = {
@@ -205,6 +207,7 @@
     fileSize: $("#fileSize"),
     removeImage: $("#removeImage"),
     imageUrl: $("#imageUrl"),
+    imageUrlError: $("#imageUrlError"),
     fetchUrlBtn: $("#fetchUrlBtn"),
 
     cropField: $("#cropField"),
@@ -222,6 +225,7 @@
     subtitle: $("#subtitle"),
     subtitleCount: $("#subtitleCount"),
     headlineHint: $("#headlineHint"),
+    headlineWarn: $("#headlineWarn"),
     subtitleHint: $("#subtitleHint"),
     brandLabelHint: $("#brandLabelHint"),
     advToggle: $("#advToggle"),
@@ -238,6 +242,7 @@
     outputTypeNote: $("#outputTypeNote"),
     clickUrlField: $("#clickUrlField"),
     clickUrl: $("#clickUrl"),
+    clickUrlError: $("#clickUrlError"),
     brandLabel: $("#brandLabel"),
     ctaText: $("#ctaText"),
     houseWeight: $("#houseWeight"),
@@ -261,15 +266,19 @@
     generateHint: $("#generateHint"),
     productDesc: $("#productDesc"),
     result: $("#result"),
+    resultStale: $("#resultStale"),
     downloadLink: $("#downloadLink"),
+    resultMore: $("#resultMore"),
+    resultSummary: $("#resultSummary"),
     resultFiles: $("#resultFiles"),
     resultAlt: $("#resultAlt"),
+    resultAltLabel: $("#resultAltLabel"),
 
     previewsList: $("#previewsList"),
     // Format type → the .bn element inside its preview card. Rebuilt whenever
     // the product changes (see buildPreviewCards).
     previews: {},
-    newsgridVinner: null, // the "Vis vinnersjanse her" checkbox, Norsk Tipping only
+    newsgridVinner: $("#showVinnerOnNewsgrid"), // Norsk Tipping only
 
     historyGrid: $("#historyGrid"),
     historyEmpty: $("#historyEmpty"),
@@ -318,16 +327,52 @@
     return date + " – " + time;
   }
 
-  function toast(message, kind) {
+  // Errors stay long enough to be read and are announced at once. A toast
+  // with the same key replaces the one before it, so "Bilde hentet" and
+  // "Kunne ikke hente" never stand side by side.
+  const TOAST_MS = 3200;
+  const TOAST_ERR_MS = 6500;
+  function toast(message, kind, key) {
+    const id = key || message;
+    $$(".toast", el.toasts).forEach((old) => {
+      if (old.dataset.key === id) old.remove();
+    });
     const t = document.createElement("div");
     t.className = "toast" + (kind ? " toast--" + kind : "");
+    t.dataset.key = id;
+    if (kind === "err") t.setAttribute("role", "alert");
     t.innerHTML = '<span class="toast__dot"></span><span></span>';
     t.lastChild.textContent = message;
     el.toasts.appendChild(t);
     setTimeout(() => {
       t.classList.add("is-out");
       setTimeout(() => t.remove(), 320);
-    }, 3200);
+    }, kind === "err" ? TOAST_ERR_MS : TOAST_MS);
+  }
+
+  /** An inline error under a field (with aria-invalid), or none. */
+  function setFieldError(input, box, message) {
+    box.textContent = message || "";
+    box.hidden = !message;
+    if (message) input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+  }
+
+  // The server's rule for a landing page (normalizeClickUrl in server.js): a
+  // whole http(s) address. Checked here too so the problem shows by the field.
+  function clickUrlProblem(value) {
+    const v = value.trim();
+    if (!v) return "";
+    let url = null;
+    try {
+      url = new URL(v);
+    } catch (_) {
+      url = null;
+    }
+    if (!url || !/^https?:$/.test(url.protocol) || url.hostname.indexOf(".") === -1) {
+      return "Ikke en gyldig lenke. Lim inn hele adressen med https:// foran, f.eks. https://www.norsk-tipping.no/lotto";
+    }
+    return "";
   }
 
   // Empty string means "no custom mark" — banner.js then draws its built-in
@@ -386,6 +431,45 @@
     productSpecs().forEach((spec) => {
       window.renderBanner(el.previews[spec.type], spec.type, data);
     });
+    scheduleHeadlineCheck();
+  }
+
+  // ---- headline fit --------------------------------------------------------
+  // The previews use the same renderer as the files, so a headline the
+  // preview clamps is clamped in the download too. Say which formats, under
+  // the field, while it can still be shortened.
+  let headlineCheckRaf = 0;
+  function scheduleHeadlineCheck() {
+    cancelAnimationFrame(headlineCheckRaf);
+    headlineCheckRaf = requestAnimationFrame(checkHeadlineFit);
+  }
+
+  /** More text than the headline box shows (a clamped line or more). */
+  function isHeadlineCut(bn) {
+    const h = bn && bn.querySelector(".bn__headline");
+    if (!h || !h.clientHeight) return false;
+    const lineHeight = parseFloat(getComputedStyle(h).lineHeight) || 1;
+    return h.scrollHeight - h.clientHeight > lineHeight * 0.5;
+  }
+
+  /** "A", "A og B", "A, B og C". */
+  function listNb(names) {
+    if (names.length < 2) return names.join("");
+    return names.slice(0, -1).join(", ") + " og " + names[names.length - 1];
+  }
+
+  function checkHeadlineFit() {
+    // Hidden previews have no layout to measure; re-checked on return.
+    if (!el.headlineWarn || el.viewNew.classList.contains("is-hidden")) return;
+    const cut = el.headline.value.trim()
+      ? productSpecs()
+          .filter((spec) => isHeadlineCut(el.previews[spec.type]))
+          .map((spec) => spec.name)
+      : [];
+    const where = cut.length > 2 && cut.length === productSpecs().length ? "alle formatene" : listNb(cut);
+    const text = cut.length ? "Kuttes i " + where + " – kort ned overskriften." : "";
+    if (el.headlineWarn.textContent !== text) el.headlineWarn.textContent = text;
+    el.headlineWarn.hidden = !text;
   }
 
   // -------- product-driven UI ----------------------------------------------
@@ -399,13 +483,18 @@
     const specs = productSpecs();
     el.previewsList.innerHTML = "";
     el.previews = {};
-    el.newsgridVinner = null;
+    // One format (Nyhetsgrid) gets one centred column instead of half a row.
+    el.previewsList.classList.toggle("is-single", specs.length === 1);
+    // An odd number of two-up cards would leave the last one beside a hole.
+    const narrow = specs.filter((spec) => spec.width < WIDE_PREVIEW);
+    const lastNarrow = narrow.length % 2 === 1 && narrow.length > 1 ? narrow[narrow.length - 1] : null;
 
     specs.forEach((spec) => {
       const card = document.createElement("article");
       card.className = "pcard";
       // A banner wider than the panel's own column has to span both.
-      if (spec.width >= 700) card.classList.add("pcard--wide");
+      if (spec.width >= WIDE_PREVIEW) card.classList.add("pcard--wide");
+      if (spec === lastNarrow) card.classList.add("pcard--span");
 
       const head = document.createElement("header");
       head.className = "pcard__head";
@@ -442,27 +531,6 @@
 
       card.appendChild(head);
       card.appendChild(stageWrap);
-
-      // The 190×190 is too small to read an odds claim on, so it is opt-in and
-      // the switch belongs on the card it affects.
-      if (spec.type === "newsgrid" && productCfg().vinnersjanse) {
-        const label = document.createElement("label");
-        label.className = "checkbox pcard__toggle";
-        const box = document.createElement("input");
-        box.type = "checkbox";
-        box.checked = state.showVinnerOnNewsgrid;
-        box.addEventListener("change", () => {
-          state.showVinnerOnNewsgrid = box.checked;
-          renderPreviews();
-        });
-        const text = document.createElement("span");
-        text.innerHTML =
-          'Vis vinnersjanse her <span class="field__hint">kun ved vinnerpott — av som standard</span>';
-        label.appendChild(box);
-        label.appendChild(text);
-        card.appendChild(label);
-        el.newsgridVinner = box;
-      }
 
       el.previewsList.appendChild(card);
       el.previews[spec.type] = bn;
@@ -789,6 +857,8 @@
     state.outputType = "image";
     segmentedSet(el.outputType, "image");
     state.showVinnerOnNewsgrid = false;
+    el.newsgridVinner.checked = false;
+    setFieldError(el.clickUrl, el.clickUrlError, "");
 
     hideResult();
     applyOutputType();
@@ -856,9 +926,11 @@
   async function fetchFromUrl() {
     const url = el.imageUrl.value.trim();
     if (!url) {
-      toast("Lim inn en bildelenke først", "err");
+      setFieldError(el.imageUrl, el.imageUrlError, "Feltet er tomt. Lim inn lenken til et bilde, eller last opp en fil over.");
+      el.imageUrl.focus();
       return;
     }
+    setFieldError(el.imageUrl, el.imageUrlError, "");
     setFetching(true);
     try {
       const res = await fetch("/api/fetch-image", {
@@ -871,9 +943,15 @@
       const blob = dataUrlToBlob(data.dataUrl);
       const name = (data.name || "bilde") + "." + extForMime(data.mimetype);
       applyImage(blob, data.dataUrl, name, data.size);
-      toast("Bilde hentet fra lenke", "ok");
+      toast("Bilde hentet fra lenke", "ok", "fetch");
     } catch (err) {
-      toast(err.message || "Kunne ikke hente bildet", "err");
+      // Cause from the server, then what to do about it — right under the field.
+      const cause = (err.message || "Kunne ikke hente bildet").replace(/\.?$/, ".");
+      setFieldError(
+        el.imageUrl,
+        el.imageUrlError,
+        cause + " Bruk lenken til selve bildet (høyreklikk → «Kopier bildeadresse»), eller last det ned og dra det inn over."
+      );
     } finally {
       setFetching(false);
     }
@@ -933,6 +1011,7 @@
     });
 
     el.fetchUrlBtn.addEventListener("click", fetchFromUrl);
+    el.imageUrl.addEventListener("input", () => setFieldError(el.imageUrl, el.imageUrlError, ""));
     el.imageUrl.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
@@ -980,8 +1059,8 @@
   /**
    * "→ euro-fredaguke44-desktop_F1P0G1T0R0.png", shown against the product's
    * first format — every file in the package is named the same way, only the
-   * format part differs. The code is set apart so it reads as one unit; while
-   * questions are open it shows as a draft ("_F?P1G?T1R?") in a quieter tone.
+   * format part differs. Exactly what the files get: the code only once every
+   * question is answered (the draft "_F?P1G?T1R?" lives in Kreativkode above).
    */
   function updateFilenamePreview() {
     updateTagSummary();
@@ -990,8 +1069,7 @@
     if (!v) return;
     const ts = state.settings.export.includeTimestampInFilename ? "-{tidsstempel}" : "";
     const stem = F.fileStem(productSpecs()[0]);
-    const tagged = !!productCfg().fileTags;
-    const tag = tagged ? TAGS.code(state.tags, el.headline.value) || TAGS.draft(state.tags, el.headline.value) : "";
+    const tag = currentFileTag();
     const tail = tag ? "_" + tag : "";
     // "auto" — and any format that has to give way to the size limit — is
     // decided at render time, so show both possibilities rather than lie.
@@ -1009,7 +1087,7 @@
     el.filenamePreview.append("→ ", name);
     if (tail) {
       const code = document.createElement("span");
-      code.className = "fname__code" + (TAGS.code(state.tags, el.headline.value) ? "" : " is-draft");
+      code.className = "fname__code";
       code.textContent = tail;
       el.filenamePreview.appendChild(code);
     }
@@ -1206,6 +1284,10 @@
       });
       el.customVinner.addEventListener(ev, renderPreviews);
     });
+    el.newsgridVinner.addEventListener("change", () => {
+      state.showVinnerOnNewsgrid = el.newsgridVinner.checked;
+      renderPreviews();
+    });
     el.filename.addEventListener("input", updateFilenamePreview);
     el.gameType.addEventListener("change", onGameChange);
     segmented(el.houseWeight, (val) => {
@@ -1270,7 +1352,15 @@
       hideResult();
       applyOutputType();
     });
-    el.clickUrl.addEventListener("input", hideResult);
+    el.clickUrl.addEventListener("input", () => {
+      hideResult();
+      // A fixed link clears its error at once; a new one is judged on leaving.
+      if (!clickUrlProblem(el.clickUrl.value)) setFieldError(el.clickUrl, el.clickUrlError, "");
+      if (!el.generateBtn.classList.contains("is-loading")) setLoading(false);
+    });
+    el.clickUrl.addEventListener("change", () => {
+      setFieldError(el.clickUrl, el.clickUrlError, clickUrlProblem(el.clickUrl.value));
+    });
     applyOutputType();
   }
 
@@ -1278,7 +1368,6 @@
   // header line, the flex gaps and the stage's own padding. Subtracting it is
   // what lets the height budget below be about the BANNER rather than the box.
   const CARD_CHROME = 78;
-  const NEWSGRID_CHROME = 34; // plus its "Vis vinnersjanse" checkbox row
 
   /**
    * Size every preview so the whole product's format set is visible at once, at
@@ -1299,9 +1388,9 @@
     const cards = $$(".pcard", list);
     if (!cards.length) return;
     const twoUp = getComputedStyle(list).gridTemplateColumns.split(" ").length > 1;
-    // A wide card always occupies a whole row; the rest pair up when there is
-    // room for two columns.
-    const wide = cards.filter((c) => c.classList.contains("pcard--wide")).length;
+    // A wide (or spanning) card always occupies a whole row; the rest pair up
+    // when there is room for two columns.
+    const wide = cards.filter((c) => c.classList.contains("pcard--wide") || c.classList.contains("pcard--span")).length;
     const narrow = cards.length - wide;
     const rows = wide + (twoUp ? Math.ceil(narrow / 2) : narrow);
 
@@ -1329,7 +1418,7 @@
       // the banner never actually shrinks to fit a narrow column.
       const pad = parseFloat(getComputedStyle(card).paddingLeft) || 0;
       const availWidth = card.clientWidth - pad * 2;
-      const availHeight = rowHeight - CARD_CHROME - (card.querySelector(".pcard__toggle") ? NEWSGRID_CHROME : 0);
+      const availHeight = rowHeight - CARD_CHROME;
 
       let scale = max;
       if (availWidth > 0) scale = Math.min(scale, availWidth / w);
@@ -1347,6 +1436,9 @@
   // -------- generate --------------------------------------------------------
   function hideResult() {
     el.result.hidden = true;
+    el.result.classList.remove("is-stale");
+    el.resultStale.hidden = true;
+    el.resultMore.open = false;
     el.resultFiles.innerHTML = "";
     // The alternative packages point at one specific history entry, so they go
     // out with the result they belong to rather than lingering behind it.
@@ -1358,11 +1450,53 @@
     }
   }
 
+  /**
+   * A finished download made before the form changed is the previous banner,
+   * so say so on it — until the next run replaces it.
+   */
+  function markStale() {
+    if (el.result.hidden || el.result.classList.contains("is-stale")) return;
+    el.result.classList.add("is-stale");
+    el.resultStale.hidden = false;
+  }
+
+  // Every edit to the banner after a run: typing, sliders, selects, the
+  // segmented choices and dragging the crop. Not the photo-link field (a new
+  // photo resets the form anyway), the Pakke chips (other packages of the same
+  // run) or the Houseads mode switch.
+  function initStale() {
+    const ignored = (target) => !!target.closest("#imageUrl, #fileInput");
+    ["input", "change"].forEach((ev) =>
+      el.form.addEventListener(ev, (e) => {
+        if (!ignored(e.target)) markStale();
+      })
+    );
+    el.form.addEventListener("click", (e) => {
+      const seg = e.target.closest(".seg");
+      if (seg && !seg.closest("#downloadSet, #outputType, .house-mode")) markStale();
+    });
+    el.cropFrame.addEventListener("pointermove", (e) => {
+      if (e.buttons) markStale();
+    });
+  }
+
+  /** What stops a run right now, in words for the hint under the button. */
+  function generateBlocker() {
+    if (!state.imageDataUrl) return "Last opp et bilde eller hent det fra en lenke først.";
+    if (state.outputType === "html") {
+      if (!el.clickUrl.value.trim()) return "HTML5 trenger en klikk-lenke: fyll inn landingssiden under Nedlasting.";
+      if (clickUrlProblem(el.clickUrl.value)) return "Klikk-lenken under Nedlasting er ikke en gyldig adresse.";
+    }
+    return "";
+  }
+
   function setLoading(on) {
     el.generateBtn.classList.toggle("is-loading", on);
-    el.generateBtn.disabled = on || !state.imageDataUrl;
+    const blocker = generateBlocker();
+    el.generateBtn.disabled = on || !!blocker;
     // Say why the button is grey instead of leaving people to guess.
-    el.generateHint.hidden = on || !!state.imageDataUrl;
+    el.generateHint.textContent = blocker;
+    el.generateHint.hidden = on || !blocker;
     el.generateBtn.querySelector(".btn-generate__label").textContent = on
       ? "Genererer …"
       : "Generer bannere · " + setLabels(currentSet()).count;
@@ -1377,17 +1511,20 @@
   // What actually came out: name, size, and any compromise the encoder had to
   // make. Without this the user only finds out in Finder — which is exactly how
   // an over-the-limit file gets uploaded by accident.
+  // Returns whether any file needs a look (over the limit or a compromise),
+  // so the folded list can open itself.
   function renderReport(rawHeader, asHtml) {
     el.resultFiles.innerHTML = "";
-    if (!rawHeader) return;
+    if (!rawHeader) return false;
     let rows;
     try {
       rows = JSON.parse(decodeURIComponent(rawHeader));
     } catch (_) {
-      return;
+      return false;
     }
-    if (!Array.isArray(rows)) return;
+    if (!Array.isArray(rows)) return false;
 
+    let needsLook = false;
     rows.forEach((row) => {
       const bytes = asHtml ? row.htmlBytes : row.bytes;
       if (!bytes) return;
@@ -1412,8 +1549,10 @@
         note.textContent = noteText;
         li.appendChild(note);
       }
+      if (noteText || isOverBudget(bytes, row.limitBytes)) needsLook = true;
       el.resultFiles.appendChild(li);
     });
+    return needsLook;
   }
 
   /**
@@ -1424,15 +1563,20 @@
   function renderAltLinks(entryId, product, currentSetId, isHtml) {
     $$(".result__alt-link", el.resultAlt).forEach((node) => node.remove());
     const suffix = isHtml ? "&type=html" : "";
-    F.getProduct(product).sets.forEach((set) => {
-      if (set.id === currentSetId) return;
+    // HTML5 is said once in the label rather than on every chip.
+    el.resultAltLabel.textContent = isHtml ? "eller last ned i stedet (HTML5):" : "eller last ned i stedet:";
+    const sets = F.getProduct(product).sets.filter((set) => set.id !== currentSetId);
+    sets.forEach((set) => {
       const link = document.createElement("a");
       link.className = "result__alt-link";
       link.download = "";
       link.href = "/api/history/" + encodeURIComponent(entryId) + "/download?set=" + set.id + suffix;
-      link.textContent = set.label + (isHtml ? " (HTML5)" : "");
+      link.textContent = set.label;
       el.resultAlt.appendChild(link);
     });
+    // An even grid: up to three per row, never one left hanging on its own.
+    el.resultAlt.style.setProperty("--cols", sets.length === 4 ? 2 : Math.min(sets.length, 3) || 1);
+    return sets.length;
   }
 
   function filenameFromDisposition(header, fallback) {
@@ -1447,10 +1591,15 @@
       toast("Last opp et bilde eller hent fra lenke først", "err");
       return;
     }
-    if (state.outputType === "html" && !el.clickUrl.value.trim()) {
-      toast("HTML5-pakken trenger en klikk-lenke (landingsside)", "err");
-      el.clickUrl.focus();
-      return;
+    if (state.outputType === "html") {
+      const problem = el.clickUrl.value.trim()
+        ? clickUrlProblem(el.clickUrl.value)
+        : "Mangler klikk-lenke. Lim inn adressen til landingssiden, med https:// foran.";
+      if (problem) {
+        setFieldError(el.clickUrl, el.clickUrlError, problem);
+        el.clickUrl.focus();
+        return;
+      }
     }
     hideResult();
     setLoading(true);
@@ -1520,28 +1669,29 @@
       el.downloadLink.href = state.lastBlobUrl;
       el.downloadLink.download = name;
       el.downloadLink.textContent = setLabels(downloadSet).primary;
-      renderReport(res.headers.get("x-banner-report"), isHtml);
+      const needsLook = renderReport(res.headers.get("x-banner-report"), isHtml);
 
       // Every generation renders + saves all 4 formats regardless of Pakke —
       // only THIS response (the blob above) matches what was selected. The
       // other two combinations are already on disk too, so offer them as
       // quick secondary links against that same history entry (no re-render).
-      if (entryId) {
-        renderAltLinks(entryId, product, downloadSet, isHtml);
-        el.resultAlt.hidden = false;
-      } else {
-        el.resultAlt.hidden = true;
-      }
+      // A product with one package (Nyhetsgrid) has nothing to offer here.
+      const altCount = entryId ? renderAltLinks(entryId, product, downloadSet, isHtml) : 0;
+      el.resultAlt.hidden = altCount === 0;
+      el.resultSummary.textContent = altCount ? "Filer og andre pakker" : "Filer";
+      el.resultMore.hidden = altCount === 0 && !el.resultFiles.children.length;
+      // A file over the limit or with a compromise should not hide in the fold.
+      el.resultMore.open = needsLook;
       el.result.hidden = false;
       el.result.scrollIntoView({ behavior: "smooth", block: "nearest" });
       // Best-effort auto-download. If the browser blocks the programmatic
       // click (e.g. "multiple downloads"), the visible "Last ned" link below
       // is the reliable fallback.
       try { el.downloadLink.click(); } catch (_) {}
-      toast("Bannere generert", "ok");
+      toast("Bannere generert", "ok", "generate");
       loadHistory();
     } catch (err) {
-      toast(err.message || "Generering feilet", "err");
+      toast(err.message || "Generering feilet", "err", "generate");
     } finally {
       setLoading(false);
     }
@@ -1581,7 +1731,8 @@
       thumb.loading = "lazy";
       thumb.alt = entry.filename;
       thumb.src = "/" + entry.thumbnailPath;
-      if (entry.kind === "wallpaper" || entry.kind === "bulk" || entry.kind === "puff") thumb.classList.add("hcard__thumb--wide");
+      // Wide formats are shown whole (never cropped) so the design reads as it is.
+      if (entry.kind === "bulk" || entry.kind === "puff" || entry.kind === "wallpaper") thumb.classList.add("hcard__thumb--wide");
       thumb.onerror = () => { thumb.src = "assets/placeholder.svg"; };
 
       const body = document.createElement("div");
@@ -1604,93 +1755,83 @@
 
       const actions = document.createElement("div");
       actions.className = "hcard__actions";
-      const dl = document.createElement("a");
-      dl.className = "btn-ghost btn-sm";
-      dl.textContent = entry.htmlFiles ? "Bilder" : "Last ned";
+      const base = "/api/history/" + encodeURIComponent(entry.id) + "/download";
+      const button = (tag, text) => {
+        const node = document.createElement(tag);
+        node.className = "btn-ghost btn-sm";
+        node.textContent = text;
+        return node;
+      };
+      // One vocabulary on every card: «Last ned bilder/bilde», «Last ned
+      // HTML5», «Åpne i editoren». Entries generated as HTML5 keep both: the
+      // images (also the backup images for CM360) and the ready-to-upload
+      // packages.
+      const oneImage = entry.kind === "puff" || entry.product === "readpeak";
+      const dl = button("a", oneImage ? "Last ned bilde" : "Last ned bilder");
       dl.download = "";
-      dl.href = "/api/history/" + encodeURIComponent(entry.id) + "/download";
-      // Entries generated as HTML5 keep both: the images (also the backup
-      // images for CM360) and the ready-to-upload packages.
-      let htmlDl = null;
+      dl.href = base;
+      let htmlHref = "";
       // A bulk run downloads as one ZIP, one folder per size; its HTML5
       // packages (when it made them) are a second ZIP.
       if (entry.kind === "bulk") {
-        dl.textContent = entry.outputType === "html" ? "Bilder" : "Last ned";
-        dl.href = "/api/history/" + encodeURIComponent(entry.id) + "/download?layout=format";
-        if (entry.outputType === "html") {
-          htmlDl = document.createElement("a");
-          htmlDl.className = "btn-ghost btn-sm";
-          htmlDl.textContent = "HTML5";
-          htmlDl.href = "/api/history/" + encodeURIComponent(entry.id) + "/download?layout=format&type=html";
-        }
+        dl.href = base + "?layout=format";
+        if (entry.outputType === "html") htmlHref = base + "?layout=format&type=html";
       } else if (entry.kind === "puff") {
-        dl.textContent = "Bilde";
-        if (entry.htmlFiles) {
-          htmlDl = document.createElement("a");
-          htmlDl.className = "btn-ghost btn-sm";
-          htmlDl.textContent = "HTML5";
-          htmlDl.href = "/api/history/" + encodeURIComponent(entry.id) + "/download?type=html";
-        }
+        if (entry.htmlFiles) htmlHref = base + "?type=html";
       } else if (entry.htmlFiles) {
-        htmlDl = document.createElement("a");
-        htmlDl.className = "btn-ghost btn-sm";
-        htmlDl.textContent = "HTML5";
-        htmlDl.href = "/api/history/" + encodeURIComponent(entry.id) + "/download?set=all&type=html";
+        htmlHref = base + "?set=all&type=html";
       }
-      // Delete is a square icon at the end of the row, so every card has one
-      // row of actions that lines up with its neighbours.
+      actions.appendChild(dl);
+      if (htmlHref) {
+        const htmlDl = button("a", "Last ned HTML5");
+        htmlDl.download = "";
+        htmlDl.href = htmlHref;
+        actions.appendChild(htmlDl);
+      } else {
+        dl.classList.add("hcard__wide");
+      }
+
+      // NT Live, Artikkelpuff and Wallpaper keep their document
+      // (project.json), so they can be reopened, changed and exported again.
+      const reopen = entry.project && {
+        live: () => {
+          switchTab("live", false, true);
+          window.NTLIVE.main.openProject("/" + entry.folderPath + entry.project);
+        },
+        puff: () => {
+          setHouseMode("puff");
+          window.PUFF.main.openProject("/" + entry.folderPath + entry.project);
+        },
+        wallpaper: () => {
+          if (!confirm("Åpne dette designet i Wallpaper-editoren? Det du jobber med nå, kan hentes tilbake med Angre.")) return;
+          switchTab("wallpaper", false, true);
+          window.WPE.main.openProject("/" + entry.folderPath + entry.project);
+        },
+      }[entry.kind];
+      if (reopen) {
+        const edit = button("button", "Åpne i editoren");
+        edit.type = "button";
+        edit.classList.add("hcard__wide");
+        edit.addEventListener("click", reopen);
+        actions.appendChild(edit);
+      }
+
+      // Delete is a square icon beside the name, so the action rows below
+      // line up across the grid whatever each card offers.
       const del = document.createElement("button");
       del.className = "btn-ghost btn-sm is-danger hcard__del";
       del.type = "button";
       del.title = "Slett";
-      del.setAttribute("aria-label", "Slett " + (entry.name || "pakken"));
+      del.setAttribute("aria-label", "Slett " + entry.filename + " fra " + formatDate(entry.timestamp));
       del.innerHTML =
         '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
       del.addEventListener("click", () => deleteEntry(entry, card));
 
-      actions.appendChild(dl);
-      if (htmlDl) actions.appendChild(htmlDl);
-      // An NT Live run keeps its sheet rows and settings (project.json), so
-      // it can be reopened, changed and exported again.
-      if (entry.kind === "live" && entry.project) {
-        const edit = document.createElement("button");
-        edit.className = "btn-ghost btn-sm";
-        edit.type = "button";
-        edit.textContent = "Åpne";
-        edit.addEventListener("click", () => {
-          switchTab("live");
-          window.NTLIVE.main.openProject("/" + entry.folderPath + entry.project);
-        });
-        actions.appendChild(edit);
-      }
-      // An Artikkelpuff keeps its document (project.json): reopen, change, export again.
-      if (entry.kind === "puff" && entry.project) {
-        const edit = document.createElement("button");
-        edit.className = "btn-ghost btn-sm";
-        edit.type = "button";
-        edit.textContent = "Åpne";
-        edit.addEventListener("click", () => {
-          setHouseMode("puff");
-          window.PUFF.main.openProject("/" + entry.folderPath + entry.project);
-        });
-        actions.appendChild(edit);
-      }
-      // A wallpaper export keeps its design (project.json), so it can be
-      // reopened in the editor and changed — not just re-downloaded.
-      if (entry.kind === "wallpaper" && entry.project) {
-        const edit = document.createElement("button");
-        edit.className = "btn-ghost btn-sm";
-        edit.type = "button";
-        edit.textContent = "Rediger";
-        edit.addEventListener("click", () => {
-          if (!confirm("Åpne dette designet i Wallpaper-editoren? Det du jobber med nå, kan hentes tilbake med Angre.")) return;
-          switchTab("wallpaper");
-          window.WPE.main.openProject("/" + entry.folderPath + entry.project);
-        });
-        actions.appendChild(edit);
-      }
-      actions.appendChild(del);
-      body.appendChild(name);
+      const top = document.createElement("div");
+      top.className = "hcard__top";
+      top.appendChild(name);
+      top.appendChild(del);
+      body.appendChild(top);
       body.appendChild(head);
       body.appendChild(time);
       body.appendChild(actions);
@@ -1701,15 +1842,15 @@
   }
 
   async function deleteEntry(entry, card) {
-    if (!confirm('Slette "' + entry.filename + '"?')) return;
+    if (!confirm("Slette «" + entry.filename + "» fra " + formatDate(entry.timestamp) + "? Det kan ikke angres.")) return;
     try {
       const res = await fetch("/api/history/" + encodeURIComponent(entry.id), { method: "DELETE" });
       if (!res.ok) throw new Error();
       card.remove();
-      toast("Slettet", "ok");
+      toast("Slettet", "ok", "delete");
       loadHistory();
     } catch (_) {
-      toast("Kunne ikke slette", "err");
+      toast("Kunne ikke slette pakken. Last siden på nytt og prøv igjen.", "err", "delete");
     }
   }
 
@@ -1733,21 +1874,27 @@
     return /^#\/houseads\/puff\b/.test(location.hash || "") ? "puff" : "bannere";
   }
 
-  /** Switch Houseads between its banners and the Artikkelpuff. */
-  function setHouseMode(mode) {
+  /** Switch Houseads between its banners and the Artikkelpuff (a user choice). */
+  function setHouseMode(mode, replace) {
     state.houseMode = mode === "puff" ? "puff" : "bannere";
     $$("[data-house-mode]").forEach((b) => {
       const on = b.dataset.houseMode === state.houseMode;
       b.classList.toggle("is-active", on);
       b.setAttribute("aria-pressed", on ? "true" : "false");
     });
-    switchTab("houseads");
+    switchTab("houseads", false, !replace);
   }
 
-  function switchTab(tab, focusTab) {
+  /**
+   * Show a tab. `push` (a click on a tab, a card or a link) adds a history
+   * entry so Back returns to the previous tool; everything else (first load,
+   * arrow keys, following the address) only rewrites the current one.
+   */
+  function switchTab(tab, focusTab, push) {
     const isPuff = tab === "houseads" && state.houseMode === "puff";
     const hash = tab === "home" ? "#/" : isPuff ? "#/houseads/puff" : "#/" + tab;
-    if (location.hash !== hash) history.replaceState(null, "", hash);
+    if (location.hash !== hash) history[push ? "pushState" : "replaceState"](null, "", hash);
+    state.shownHash = hash;
     const isHome = tab === "home";
     const isHistory = tab === "history";
     const isWallpaper = tab === "wallpaper";
@@ -1760,6 +1907,8 @@
       b.setAttribute("aria-selected", active ? "true" : "false");
       b.tabIndex = active ? 0 : -1; // roving tabindex
       if (active && focusTab) b.focus();
+      // A narrow bar scrolls its tabs sideways; keep the open one in view.
+      if (active) b.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
     el.viewHome.classList.toggle("is-hidden", !isHome);
     el.viewHome.tabIndex = isHome ? 0 : -1;
@@ -1804,11 +1953,28 @@
       applyProduct(tab);
     } else {
       requestAnimationFrame(fitPreviews);
+      scheduleHeadlineCheck();
     }
   }
 
+  /** Follow the address (Back/Forward, a typed or pasted link). */
+  function syncFromHash() {
+    const tab = tabFromHash();
+    // Back/Forward can fire both events for one step; act once.
+    if (!tab || location.hash === state.shownHash) return;
+    if (tab === "houseads") {
+      state.houseMode = houseModeFromHash();
+      $$("[data-house-mode]").forEach((b) => {
+        const on = b.dataset.houseMode === state.houseMode;
+        b.classList.toggle("is-active", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+    switchTab(tab);
+  }
+
   function initTabs() {
-    el.tabs.forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    el.tabs.forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab, false, true)));
     // WAI-ARIA tablist keyboard support: Arrow / Home / End move + select.
     const order = TAB_IDS();
     const tablist = document.querySelector(".tabs");
@@ -1825,12 +1991,11 @@
         switchTab(order[next], true);
       }
     });
-    $$("[data-goto]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.goto)));
-    window.addEventListener("hashchange", () => {
-      const tab = tabFromHash();
-      if (tab === "houseads") state.houseMode = houseModeFromHash();
-      if (tab) switchTab(tab);
-    });
+    $$("[data-goto]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.goto, false, true)));
+    // pushState entries come back through popstate; links and typed
+    // addresses through hashchange. Both just show what the address says.
+    window.addEventListener("popstate", syncFromHash);
+    window.addEventListener("hashchange", syncFromHash);
     // The Bannere | Artikkelpuff switch appears in both Houseads views.
     document.addEventListener("click", (e) => {
       const btn = e.target.closest && e.target.closest("[data-house-mode]");
@@ -1853,6 +2018,7 @@
     label.placeholder = "Navn";
     label.value = g.label || "";
     label.dataset.role = "label";
+    label.setAttribute("aria-label", "Navn på spilltype");
     const vinner = document.createElement("input");
     vinner.type = "text";
     vinner.placeholder = "Vinnersjanse-tekst (tom = skjult)";
@@ -1864,6 +2030,14 @@
     del.title = "Fjern";
     del.textContent = "×";
     del.addEventListener("click", () => row.remove());
+    // The row's own name, so a screen reader hears whose text and whose ×.
+    const nameRow = () => {
+      const name = label.value.trim() || "ny spilltype";
+      vinner.setAttribute("aria-label", "Vinnersjanse-tekst for " + name);
+      del.setAttribute("aria-label", "Fjern " + name);
+    };
+    label.addEventListener("input", nameRow);
+    nameRow();
     row.appendChild(label);
     row.appendChild(vinner);
     row.appendChild(del);
@@ -1999,6 +2173,11 @@
     el.resetIcon.hidden = !state.ageIcon;
   }
 
+  // What sits behind the drawer: unreachable while it is open (modal).
+  const behindDrawer = () => $$("body > .topbar, body > .main, body > footer");
+  // The form as it was opened or last saved, to catch unsaved edits on close.
+  const settingsSnapshot = () => JSON.stringify(collectSettingsFromForm());
+
   function openDrawer() {
     if (state._overlayTimer) {
       clearTimeout(state._overlayTimer);
@@ -2006,9 +2185,11 @@
     }
     state._lastFocused = document.activeElement;
     fillSettingsForm(state.settings);
+    state._settingsSaved = settingsSnapshot();
     el.drawerOverlay.hidden = false;
     el.drawer.removeAttribute("inert");
     el.drawer.setAttribute("aria-hidden", "false");
+    behindDrawer().forEach((node) => node.setAttribute("inert", ""));
     requestAnimationFrame(() => {
       el.drawerOverlay.classList.add("is-open");
       el.drawer.classList.add("is-open");
@@ -2016,6 +2197,13 @@
     });
   }
   function closeDrawer() {
+    if (
+      settingsSnapshot() !== state._settingsSaved &&
+      !confirm("Du har endringer i Innstillinger som ikke er lagret. Lukke uten å lagre?")
+    ) {
+      return;
+    }
+    behindDrawer().forEach((node) => node.removeAttribute("inert"));
     el.drawerOverlay.classList.remove("is-open");
     el.drawer.classList.remove("is-open");
     el.drawer.setAttribute("aria-hidden", "true");
@@ -2042,13 +2230,14 @@
       state.format = state.settings.export.format || "png";
       segmentedSet(el.formatSel, state.format);
       fillSettingsForm(state.settings);
+      state._settingsSaved = settingsSnapshot();
       rebuildGameSelect();
       renderPreviews();
       updateFilenamePreview();
       updateBudgetNote();
-      toast("Innstillinger lagret", "ok");
+      toast("Innstillinger lagret", "ok", "settings");
     } catch (_) {
-      toast("Kunne ikke lagre innstillinger", "err");
+      toast("Kunne ikke lagre innstillinger. Sjekk at serveren kjører, og prøv igjen.", "err", "settings");
     }
   }
 
@@ -2144,6 +2333,7 @@
     initTabs();
     initSettings();
     el.form.addEventListener("submit", onGenerate);
+    initStale();
     el.generateBtn.disabled = true;
 
     await loadSettings();

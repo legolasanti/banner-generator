@@ -124,10 +124,19 @@ body {
   .tab { padding: 0 var(--space-3); font-size: var(--text-md); }
   .tab--icon { padding: 0; }
 }
-/* Below this the full logo would push the tabs into scrolling. */
+/* Below this the full logo would push the tabs into scrolling. The tabs
+   tighten too, and if the bar is still too short they scroll sideways (no
+   visible scrollbar) instead of running under the settings button. */
 @media (max-width: 1240px) {
   .brand__logo { display: none; }
   .brand__mark { display: block; }
+  .topbar { gap: var(--space-2); }
+  .area { padding: 0 var(--space-2); }
+  .tabs { overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; padding: 0 var(--space-2); }
+  .tab--icon { padding: 0; }
+  .tabs__sep { margin: 0 var(--space-0-5); }
 }
 
 /* ------------------------------- Main ----------------------------------- */
@@ -281,8 +290,13 @@ body {
 
 /* ------------------------------- Form ----------------------------------- */
 .form { display: flex; flex-direction: column; }
-.form__scroll { flex: 1; overflow-y: auto; padding: var(--space-5) var(--space-6) var(--space-6); }
+.form__scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-5) var(--space-6) var(--space-6); }
+/* Never more than 40 % of the panel: past that the footer scrolls on its own,
+   so a finished result cannot squeeze the form above out of view. */
 .form__footer {
+  flex: none;
+  max-height: 40%;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -291,6 +305,7 @@ body {
   background: var(--color-surface-subtle);
 }
 .form__footer .field { margin: 0; }
+.form__footer > * { flex-shrink: 0; }
 .form__hint { margin: calc(-1 * var(--space-1)) 0 0; font-size: var(--text-xs); color: var(--color-text-tertiary); text-align: center; }
 
 /* Short choices keep their own width inside a field; only --wide stretches. */
@@ -356,10 +371,17 @@ body {
 .field__preview:empty { display: none; }
 .field__preview code { font-size: var(--text-2xs); }
 #filenamePreview { font-family: var(--font-mono); color: var(--color-primary-strong); overflow-wrap: anywhere; }
-/* The creative code reads as one unit after the name; while questions are
-   still open it is a draft ("_F?P1G?T1R?") in a quieter, amber tone. */
+/* The creative code reads as one unit after the name. It only appears once
+   complete — the files get no code before that. */
 .fname__code { padding: 0 3px; border-radius: 4px; background: var(--color-primary-soft); font-weight: var(--weight-bold); }
-.fname__code.is-draft { background: var(--color-warning-soft); color: var(--color-warning-text); font-weight: var(--weight-medium); }
+
+/* Under a field: what is wrong (and how to fix it), or what will go wrong in
+   the banner (a headline cut short). */
+.field__error,
+.field__warn { margin: 0; font-size: var(--text-xs); line-height: var(--leading-snug); }
+.field__error { color: var(--color-danger-text); font-weight: var(--weight-medium); }
+.field__warn { color: var(--color-warning-text); }
+.form input[aria-invalid="true"] { border-color: var(--color-danger); }
 
 /* ----------------------------- Kreativkode -------------------------------
    Norsk Tipping's five yes/no answers under Filnavn. One quiet well with a
@@ -512,8 +534,9 @@ body {
 
 .sliders { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
 .slider { display: flex; align-items: center; gap: var(--space-3); }
-.slider__icon { width: 16px; text-align: center; color: var(--color-text-tertiary); font-size: var(--text-base); }
 .slider__name { width: 104px; flex: none; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text-secondary); }
+/* The crop sliders' names are short (Zoom, Vannrett, Loddrett), as in Puff. */
+.sliders .slider__name { width: 76px; }
 .sizectrls { display: flex; flex-direction: column; gap: var(--space-3); }
 .slider__auto { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--color-text-tertiary); cursor: pointer; }
 .slider__auto input { width: 14px; height: 14px; margin: 0; }
@@ -589,6 +612,30 @@ body {
 .result__text { font-weight: var(--weight-bold); font-size: var(--text-md); color: var(--color-primary-strong); }
 .btn-download { margin-left: auto; height: var(--control-h-sm); padding: 0 var(--space-4); font-size: var(--text-md); }
 
+/* The form changed after this run: the download is the previous banner. */
+.result__stale { margin: 0; font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--color-warning-text); }
+.result.is-stale { background: var(--color-warning-soft); border-color: var(--color-warning-border); }
+.result.is-stale > :not(.result__stale) { opacity: 0.55; }
+.result.is-stale .result__check { color: var(--color-text-tertiary); }
+
+/* The file list and the other packages, folded under one line. */
+.result__more { display: flex; flex-direction: column; gap: var(--space-2); }
+.result__summary {
+  display: inline-flex; align-items: center; gap: var(--space-1-5);
+  width: max-content; cursor: pointer; list-style: none;
+  font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--color-primary-strong);
+  border-radius: var(--radius-sm);
+}
+.result__summary::-webkit-details-marker { display: none; }
+.result__summary::before {
+  content: ""; width: 6px; height: 6px; margin: 0 2px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg); transition: transform var(--duration) var(--ease);
+}
+.result__more[open] > .result__summary::before { transform: rotate(45deg); }
+.result__summary:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.result__more[open] > .result__summary { margin-bottom: var(--space-2); }
+
 /* What actually came out of the generator: one row per format with its real
    size, so an over-the-limit file is caught here rather than in Finder. */
 .result__files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-0-5); }
@@ -600,11 +647,24 @@ body {
 .result__file-note { flex-basis: 100%; font-size: var(--text-2xs); color: var(--color-text-tertiary); font-style: italic; }
 
 /* Secondary "download it as something else instead" links — same package,
-   already saved to history, just not what the Pakke selector was set to. */
-.result__alt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-3); padding-top: var(--space-1); border-top: 1px dashed var(--color-success-border); }
-.result__alt-label { font-size: var(--text-xs); color: var(--color-text-tertiary); }
-.result__alt-link { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-primary-strong); text-decoration: underline; text-underline-offset: 2px; }
-.result__alt-link:hover { color: var(--color-primary); }
+   already saved to history, just not what the Pakke selector was set to.
+   The label on a line of its own, the links as an even grid of chips
+   (--cols set in app.js from how many there are). */
+.result__alt {
+  display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: var(--space-1-5);
+  padding-top: var(--space-2); border-top: 1px dashed var(--color-success-border);
+}
+.result__alt-label { grid-column: 1 / -1; font-size: var(--text-xs); color: var(--color-text-tertiary); }
+.result__alt-link {
+  display: flex; align-items: center; justify-content: center; min-width: 0;
+  min-height: var(--control-h-xs); padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-success-border); border-radius: var(--radius-md); background: var(--color-surface);
+  font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: 1.2; text-align: center;
+  color: var(--color-primary-strong); text-decoration: none;
+  transition: border-color var(--duration) var(--ease), background-color var(--duration) var(--ease);
+}
+.result__alt-link:hover { border-color: var(--color-primary-border); background: var(--color-primary-soft); }
+.result__alt-link:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
 
 /* The Pakke choice: an even grid (columns set in app.js). Long labels such
    as "Kun Nyhetsgrid 190×190" may take two lines inside their cell. */
@@ -646,7 +706,9 @@ body {
 @container previews (max-width: 660px) {
   .previews__list { grid-template-columns: minmax(0, 1fr); }
 }
-.pcard__toggle { width: 100%; font-size: var(--text-sm); padding-top: var(--space-2); border-top: 1px dashed var(--color-border); }
+/* A product with one format (Nyhetsgrid): one centred card, not half a row. */
+.previews__list.is-single { grid-template-columns: minmax(0, 1fr); }
+.previews__list.is-single .pcard { max-width: 560px; }
 
 .pcard {
   background: var(--color-surface);
@@ -684,7 +746,7 @@ body {
 #view-history { overflow-y: auto; }
 .history__grid {
   display: grid; gap: var(--space-4);
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
 }
 .hcard {
   display: flex; flex-direction: column;
@@ -707,11 +769,16 @@ body {
 .hcard__name { font-weight: var(--weight-bold); font-size: var(--text-base); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hcard__head { font-size: var(--text-sm); color: var(--color-text-secondary); margin-top: var(--space-0-5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hcard__time { display: block; font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-tertiary); margin-top: var(--space-1-5); }
-/* One row per card: the actions share it in equal cells and delete is a
-   square icon at the end, so rows line up across the whole grid. */
-.hcard__actions { display: flex; gap: var(--space-1-5); margin-top: auto; padding-top: var(--space-3); }
-.hcard__actions > * { flex: 1 1 0; min-width: 0; padding-left: var(--space-2); padding-right: var(--space-2); }
-.hcard__actions > .hcard__del { flex: none; width: var(--control-h-sm); padding: 0; color: var(--color-text-tertiary); }
+/* Name + delete: the square icon sits beside the title, so the action rows
+   below only hold the actions and line up at the bottom of every card. */
+.hcard__top { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.hcard__top .hcard__name { flex: 1 1 auto; min-width: 0; }
+.hcard__del { flex: none; width: var(--control-h-sm); padding: 0; margin-right: calc(-1 * var(--space-1-5)); color: var(--color-text-tertiary); }
+/* Two equal cells per row: «Last ned bilder» beside «Last ned HTML5»; a lone
+   download and «Åpne i editoren» take the whole row, never half of one. */
+.hcard__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1-5); margin-top: auto; padding-top: var(--space-3); }
+.hcard__actions > * { min-width: 0; padding-left: var(--space-2); padding-right: var(--space-2); white-space: nowrap; }
+.hcard__actions > .hcard__wide { grid-column: 1 / -1; }
 
 /* Which product a history entry came from (tone from .badge--success). */
 .hcard__tag { height: 20px; margin-left: var(--space-1-5); font-size: var(--text-2xs); vertical-align: 1px; }
@@ -822,8 +889,10 @@ body {
 [data-when].is-off, [data-field].is-off { display: none !important; }
 
 /* A banner too wide for the two-up preview grid (the 980×300 toppbanner) takes
-   a row to itself rather than being shrunk into a column. */
-.pcard--wide { grid-column: 1 / -1; }
+   a row to itself rather than being shrunk into a column — and so does the
+   last of an odd number of two-up cards (Norsk Tipping's Nyhetsgrid), rather
+   than sitting beside an empty half row. */
+.pcard--wide, .pcard--span { grid-column: 1 / -1; }
 
 /* Signed-in user (only when logins are on; see shared/session.js). */
 .session { display: flex; align-items: center; gap: var(--space-2); margin-left: var(--space-2); padding-left: var(--space-3); border-left: 1px solid var(--color-border); flex: none; }

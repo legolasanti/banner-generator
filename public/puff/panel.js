@@ -217,6 +217,9 @@
           ? "Tom – slipp en fil her"
           : [slot.name || (slot.kind === "video" ? "video" : "bilde"), slot.w && slot.h ? slot.w + "×" + slot.h : "", M.formatBytes(slot.bytes)].filter(Boolean).join(" · ");
       btnRemove.disabled = empty;
+      // Nothing to swap yet in an empty story.
+      btnSwap.textContent = empty ? "Velg fil" : "Bytt fil";
+      thumb.title = btnSwap.textContent;
       controls.hidden = empty;
       setValue(zoom.input, slot.crop.zoom);
       zoom.out.textContent = Math.round(slot.crop.zoom) + " %";
@@ -253,14 +256,29 @@
     refs.texts = Ad.SLOTS.map(function (spec, i) {
       var id = "pu-head-" + i;
       var counter = h("span.counter");
-      var area = h("textarea.textarea", { id: id, rows: 2, maxlength: Ad.MAX_HEADLINE, placeholder: i === 0 ? "F.eks. New York Times anbefaler denne norske øya i 2026" : i === 1 ? "F.eks. Fra reinsdyr til kongekrabbe og fersk fisk" : "F.eks. Bare 70 meter bred på det smaleste" });
+      // Three rows: a two-line headline plus room to see it is not cut short.
+      var area = h("textarea.textarea", { id: id, rows: 3, maxlength: Ad.MAX_HEADLINE, placeholder: i === 0 ? "F.eks. New York Times anbefaler denne norske øya i 2026" : i === 1 ? "F.eks. Fra reinsdyr til kongekrabbe og fersk fisk" : "F.eks. Bare 70 meter bred på det smaleste" });
       area.addEventListener("input", function () {
         app.setSlot(i, { headline: area.value });
       });
       var fit = h("span.pu-fit");
-      var link = h("input.input", { type: "url", spellcheck: "false", inputmode: "url", placeholder: i === 0 ? "https://… (lenken til hovedsaken)" : "Tom = samme lenke som hovedsaken", "aria-label": spec.name + " – lenke" });
+      var linkErr = h("p.field__error", { id: "pu-link-err-" + i, hidden: true });
+      var link = h("input.input", { type: "url", spellcheck: "false", inputmode: "url", placeholder: i === 0 ? "https://… (lenken til hovedsaken)" : "Tom = samme lenke som hovedsaken", "aria-label": spec.name + " – lenke", "aria-describedby": linkErr.id });
+      // The message waits until the field is left, so it does not shout
+      // "ugyldig" at the first letter of an address being typed; once shown it
+      // goes away the moment the link is fixed.
+      var showLinkError = function (force) {
+        var err = app.linkError(i);
+        if (err && !force && linkErr.hidden) err = "";
+        linkErr.textContent = err;
+        linkErr.hidden = !err;
+        link.setAttribute("aria-invalid", err ? "true" : "false");
+      };
       link.addEventListener("input", function () {
         app.setSlot(i, { link: link.value.trim() });
+      });
+      link.addEventListener("blur", function () {
+        showLinkError(true);
       });
       var node = h(
         "div.field.pu-text",
@@ -268,7 +286,8 @@
         h("label.field__label", { for: id }, h("span.pu-slot__num", null, String(i + 1)), spec.name, h("span.field__hint", null, "maks 2 linjer"), counter),
         area,
         fit,
-        h("div.inputicon", null, svg(ICON_LINK), link)
+        h("div.inputicon", null, svg(ICON_LINK), link),
+        linkErr
       );
       return {
         node: node,
@@ -276,7 +295,7 @@
           setValue(area, slot.headline);
           setValue(link, slot.link);
           counter.textContent = slot.headline.length + " / " + Ad.MAX_HEADLINE;
-          link.setAttribute("aria-invalid", slot.link && !/^https?:\/\/\S+\.\S+/.test(slot.link) ? "true" : "false");
+          showLinkError(document.activeElement !== link);
           var f = fitInfo || null;
           fit.className = "pu-fit";
           if (!slot.headline) fit.textContent = "";
@@ -371,8 +390,9 @@
     var choice = h(
       "div.choice",
       { role: "group", "aria-label": "Nedlastingstype" },
-      h("button.seg.choice__opt", { type: "button", dataset: { val: "html" } }, h("span.choice__title", null, "HTML5"), h("span.choice__desc", null, "ZIP til Campaign Manager 360 – med video og tre lenker")),
-      h("button.seg.choice__opt", { type: "button", dataset: { val: "image" } }, h("span.choice__title", null, "Bilde"), h("span.choice__desc", null, "PNG/JPEG – video vises som stillbilde"))
+      // Same order as the banner builder: Bilde, then HTML5.
+      h("button.seg.choice__opt", { type: "button", dataset: { val: "image" } }, h("span.choice__title", null, "Bilde"), h("span.choice__desc", null, "PNG/JPEG – video vises som stillbilde")),
+      h("button.seg.choice__opt", { type: "button", dataset: { val: "html" } }, h("span.choice__title", null, "HTML5"), h("span.choice__desc", null, "ZIP til Campaign Manager 360 – med video og tre lenker"))
     );
     choice.addEventListener("click", function (e) {
       var b = e.target.closest(".choice__opt");
@@ -446,7 +466,7 @@
       h(
         "header.form__intro",
         null,
-        h("h2.form__title", null, "Houseads"),
+        h("h1.form__title", null, "Houseads"),
         h("p.form__desc", null, "Artikkelpuff 980×600: tre annonsørsaker i én annonse. Last opp bilder og video på én gang – hver får sitt eget utsnitt, sin overskrift og sin lenke."),
         h(
           "div.segmented.segmented--block.house-mode",

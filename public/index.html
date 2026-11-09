@@ -26,6 +26,7 @@
     <link rel="stylesheet" href="/shared/credit/credit.css" data-abc-credit-css>
   </head>
   <body>
+    <a class="skip-link" href="#main">Hopp til innholdet</a>
     <!-- ============================ TOP BAR ============================ -->
     <header class="topbar">
       <a class="brand" href="/#/" title="ABC design – oversikt">
@@ -71,7 +72,7 @@
       </div>
     </header>
 
-    <main class="main">
+    <main class="main" id="main" tabindex="-1">
       <!-- ============================ OVERSIKT ============================ -->
       <!-- The start page: every tool, what it makes and when to use it. -->
       <section class="view" id="view-home" role="tabpanel" aria-labelledby="tab-home" tabindex="0">
@@ -191,7 +192,7 @@
             </span>
             <span class="tool__body">
               <span class="tool__title">Historikk</span>
-              <span class="tool__desc">De siste 30 pakkene du og kollegene har laget – last ned på nytt, åpne igjen eller slett.</span>
+              <span class="tool__desc">De siste 30 pakkene du og kollegene har laget – last ned på nytt eller slett. Editor-prosjekter kan også åpnes igjen.</span>
             </span>
             <span class="tool__go">Åpne Historikk <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span>
           </a>
@@ -208,7 +209,7 @@
               <!-- Which product this is and what it makes; filled per product
                    from PRODUCT_INTRO in app.js. -->
               <header class="form__intro">
-                <h2 class="form__title" id="productTitle">Norsk Tipping</h2>
+                <h1 class="form__title" id="productTitle">Norsk Tipping</h1>
                 <p class="form__desc" id="productDesc"></p>
                 <!-- Houseads only: the six banner formats here, or the
                      980×600 Artikkelpuff (its own workspace, #view-puff). -->
@@ -244,12 +245,13 @@
                 <div class="urlrow">
                   <span class="urlrow__or">eller hent fra lenke</span>
                   <div class="urlrow__input">
-                    <input type="url" id="imageUrl" placeholder="Lim inn bildelenke (URL) — også AVIF" />
+                    <input type="url" id="imageUrl" aria-label="Bildelenke (URL)" aria-describedby="imageUrlError" placeholder="Lim inn bildelenke (URL) — også AVIF" />
                     <button type="button" class="btn-primary btn-sm" id="fetchUrlBtn">
                       <span class="fetch-spinner" aria-hidden="true"></span>
                       <span class="fetch-label">Hent</span>
                     </button>
                   </div>
+                  <p class="field__error" id="imageUrlError" role="alert" hidden></p>
                 </div>
               </div>
 
@@ -267,19 +269,19 @@
                 </div>
                 <div class="sliders">
                   <div class="slider">
-                    <span class="slider__icon" aria-hidden="true">⤢</span>
-                    <input type="range" id="zoom" min="0" max="30" value="0" aria-label="Zoom inn" />
-                    <output id="zoomOut">0%</output>
+                    <label class="slider__name" for="zoom">Zoom</label>
+                    <input type="range" id="zoom" min="0" max="30" value="0" />
+                    <output id="zoomOut" for="zoom">0%</output>
                   </div>
                   <div class="slider">
-                    <span class="slider__icon" aria-hidden="true">↔</span>
-                    <input type="range" id="posX" min="0" max="100" value="50" aria-label="Horisontal posisjon" />
-                    <output id="posXOut">50%</output>
+                    <label class="slider__name" for="posX">Vannrett</label>
+                    <input type="range" id="posX" min="0" max="100" value="50" />
+                    <output id="posXOut" for="posX">50%</output>
                   </div>
                   <div class="slider">
-                    <span class="slider__icon" aria-hidden="true">↕</span>
-                    <input type="range" id="posY" min="0" max="100" value="50" aria-label="Vertikal posisjon" />
-                    <output id="posYOut">50%</output>
+                    <label class="slider__name" for="posY">Loddrett</label>
+                    <input type="range" id="posY" min="0" max="100" value="50" />
+                    <output id="posYOut" for="posY">50%</output>
                   </div>
                 </div>
               </div>
@@ -293,7 +295,10 @@
                   Overskrift <span class="field__hint" id="headlineHint"></span>
                   <span class="counter" id="headlineCount">0 / 120</span>
                 </label>
-                <textarea id="headline" rows="3" maxlength="120" placeholder="F.eks. Jonny vant 42 millioner – slik har han brukt pengene"></textarea>
+                <textarea id="headline" rows="3" maxlength="120" aria-describedby="headlineWarn" placeholder="F.eks. Jonny vant 42 millioner – slik har han brukt pengene"></textarea>
+                <!-- Filled from the rendered previews: which formats cut the
+                     headline off (see checkHeadlineFit in app.js). -->
+                <p class="field__warn" id="headlineWarn" aria-live="polite" hidden></p>
               </div>
 
               <!-- Ingress, Merkevare and «Les mer» are shown by formats.js
@@ -333,6 +338,15 @@
                   Egendefinert vinnersjanse <span class="field__hint">tom = ingen merke i banneret</span>
                 </label>
                 <input type="text" id="customVinner" maxlength="120" placeholder="La stå tom, eller skriv din egen tekst" />
+              </div>
+
+              <!-- The 190×190 is too small to read an odds claim on, so the
+                   Vinnersjanse strip there is opt-in. -->
+              <div class="field" data-when="norsktipping">
+                <label class="checkbox">
+                  <input type="checkbox" id="showVinnerOnNewsgrid" />
+                  <span>Vis vinnersjanse også i Nyhetsgrid <span class="field__hint">kun ved vinnerpott — av som standard</span></span>
+                </label>
               </div>
               </section>
 
@@ -461,9 +475,11 @@
                     <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
                   </svg>
                   <input type="url" id="clickUrl" spellcheck="false" inputmode="url"
+                         aria-describedby="clickUrlError clickUrlHelp"
                          placeholder="https://www.norsk-tipping.no/..." />
                 </div>
-                <span class="field__preview">
+                <p class="field__error" id="clickUrlError" aria-live="polite" hidden></p>
+                <span class="field__preview" id="clickUrlHelp">
                   Legges inn som <code>clickTag</code>. Campaign Manager 360 bytter den ut med sin egen
                   sporingslenke når annonsen kjører.
                 </span>
@@ -479,24 +495,30 @@
                      combination of its formats. -->
                 <div class="segmented segmented--grid" id="downloadSet" role="group" aria-label="Pakke"></div>
               </div>
-              <button type="submit" class="btn-generate" id="generateBtn">
+              <button type="submit" class="btn-generate" id="generateBtn" aria-describedby="generateHint">
                 <span class="btn-generate__spinner" aria-hidden="true"></span>
                 <span class="btn-generate__label">Generer bannere · 3 størrelser</span>
               </button>
               <p class="form__hint" id="generateHint">Last opp et bilde eller hent det fra en lenke først.</p>
+              <!-- One compact row (status + download) so the form above keeps its
+                   room; the file list and the other packages fold away. -->
               <div class="result" id="result" hidden>
+                <p class="result__stale" id="resultStale" hidden>Endret etter generering – generer på nytt</p>
                 <div class="result__top">
-                  <svg class="result__check" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                  <svg class="result__check" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
                   <span class="result__text">Ferdig!</span>
                   <a class="btn-download" id="downloadLink" download>Last ned</a>
                 </div>
-                <ul class="result__files" id="resultFiles"></ul>
-                <!-- Every generation renders the product's whole format set, so
-                     the packages that were NOT downloaded are already on disk.
-                     Links built in app.js from the same set list. -->
-                <div class="result__alt" id="resultAlt">
-                  <span class="result__alt-label">eller last ned i stedet:</span>
-                </div>
+                <details class="result__more" id="resultMore">
+                  <summary class="result__summary" id="resultSummary">Filer og andre pakker</summary>
+                  <ul class="result__files" id="resultFiles"></ul>
+                  <!-- Every generation renders the product's whole format set, so
+                       the packages that were NOT downloaded are already on disk.
+                       Links built in app.js from the same set list. -->
+                  <div class="result__alt" id="resultAlt">
+                    <span class="result__alt-label" id="resultAltLabel">eller last ned i stedet:</span>
+                  </div>
+                </details>
               </div>
             </div>
           </form>
@@ -540,7 +562,7 @@
           <header class="page-head">
             <div class="page-head__text">
               <h1 class="page-head__title">Historikk</h1>
-              <p class="page-head__desc">De siste 30 pakkene som er laget her – last ned på nytt, åpne igjen eller slett.</p>
+              <p class="page-head__desc">De siste 30 pakkene som er laget her – last ned på nytt eller slett. Wallpaper, NT Live og Artikkelpuff kan også åpnes igjen i editoren.</p>
             </div>
           </header>
           <div class="history__grid" id="historyGrid"></div>
@@ -560,10 +582,10 @@
 
     <!-- ============================ SETTINGS DRAWER ============================ -->
     <div class="drawer-overlay" id="drawerOverlay" hidden></div>
-    <aside class="drawer" id="settingsDrawer" aria-hidden="true" inert aria-label="Innstillinger">
+    <aside class="drawer" id="settingsDrawer" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" aria-hidden="true" inert>
       <header class="drawer__head">
         <div class="drawer__titles">
-          <h2>Innstillinger</h2>
+          <h2 id="settingsTitle">Innstillinger</h2>
           <p class="drawer__sub">Gjelder bannerne for alle som bruker verktøyet.</p>
         </div>
         <button class="iconbtn" id="closeSettings" aria-label="Lukk">
