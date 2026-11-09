@@ -85,8 +85,8 @@
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   /* One scale for the whole tool. Body text is 14, controls 13. */
-  --text-2xs: 10.5px;  /* tiny meta inside dense rows, mono sizes */
-  --text-xs: 11.5px;   /* hints, captions, overlines */
+  --text-2xs: 11px;    /* tiny meta inside dense rows, mono sizes */
+  --text-xs: 12px;     /* hints, captions, overlines – the floor for readable text */
   --text-sm: 12.5px;   /* labels, secondary text, small controls */
   --text-md: 13.5px;   /* controls, body in panels */
   --text-base: 14px;   /* inputs, body */
@@ -149,7 +149,7 @@
   --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(12, 74, 16, 0.3), 0 6px 16px -6px rgba(26, 107, 26, 0.55);
   --shadow-primary-hover: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(12, 74, 16, 0.3), 0 10px 22px -8px rgba(26, 107, 26, 0.6);
   --shadow-raised: 0 1px 2px rgba(18, 22, 10, 0.1), 0 0 0 1px rgba(18, 22, 10, 0.05);
-  --shadow-focus: 0 0 0 2px var(--color-surface), 0 0 0 4px rgba(26, 107, 26, 0.5);
+  --shadow-focus: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-primary); /* solid ring: ≥3:1 on every surface */
   --shadow-focus-soft: 0 0 0 3px var(--color-focus-ring);
 
   /* -------------------------------- Layers ------------------------------ */
