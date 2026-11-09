@@ -1,7 +1,7 @@
 /* =========================================================================
-   live/preview.js — the stage: the four Norsk Tipping formats running the
-   real NT Live runtime as artboards (Desktop on its own row, ReadPeak,
-   Mobil and Nyhetsgrid side by side under it, or one format in focus),
+   live/preview.js — the stage: the Norsk Tipping formats running the
+   real NT Live runtime as artboards (all side by side when they fit, else
+   Desktop on its own row with the others under it, or one format in focus),
    a clock the user can move ("before kick-off", "during the match", "a day
    without matches"), playback controls and a strip of the matches in the
    rotation with the current one's progress.
@@ -20,7 +20,10 @@
   var form = NTLIVE.form;
   var icon = NTLIVE.icon;
   var BOARD_PAD = 28;
-  var ROW_GAP = 28;
+  var ROW_GAP = 28; // between artboards in a row (.lv-board__row gap)
+  var BOARD_GAP = 32; // between the Desktop row and the rest (.lv-board gap)
+  var ART_CHROME = 50; // an artboard's caption and link line, unscaled
+  var MIN_FIT_SCALE = 0.3; // «Tilpass» below this would be unreadable: scroll instead
   var BEFORE_KICKOFF_MIN = 15;
   var INTO_MATCH_MIN = 25;
 
@@ -67,7 +70,7 @@
     var playBtn = form.button("", { kind: "icon", size: "sm", icon: "pause", ariaLabel: "Pause", title: "Pause / spill (mellomrom)" });
     var nextBtn = form.button("", { kind: "icon", size: "sm", icon: "right", ariaLabel: "Neste kamp", title: "Neste kamp (→)" });
 
-    // One control for what the board shows: all four formats, or one of
+    // One control for what the board shows: all the formats, or one of
     // them large. (Two controls — Alle/Ett plus a format picker that appeared
     // on "Ett" — made the toolbar jump to a second row.)
     function viewValue() { return state.ui.layout === "fokus" ? "fokus:" + state.ui.focusKey : "alle"; }
@@ -75,7 +78,7 @@
       value: viewValue(),
       size: "sm",
       label: "Visning",
-      items: [["alle", "Alle", "Alle fire formatene", "grid"]].concat(specs.map(function (s) { return ["fokus:" + s.key, s.name, s.name + " " + s.width + "×" + s.height + " – stort"]; })),
+      items: [["alle", "Alle", "Alle formatene", "grid"]].concat(specs.map(function (s) { return ["fokus:" + s.key, s.name, s.name + " " + s.width + "×" + s.height + " – stort"]; })),
       onChange: function (v) {
         app.setUi(v === "alle" ? { layout: "alle" } : { layout: "fokus", focusKey: v.slice(6) });
         applyLayout();
@@ -112,7 +115,7 @@
       h(
         "div.lv-tool__set",
         null,
-        toolGroup("Visning", "Alle fire formatene, eller ett av dem stort", viewSeg),
+        toolGroup("Visning", "Alle formatene, eller ett av dem stort", viewSeg),
         toolGroup("Zoom", null, zoomSeg),
         toolGroup("Bakgrunn", "Flaten bak annonsene", bgSeg)
       )
@@ -121,6 +124,13 @@
     var strip = h("div.lv-strip");
     var stripLabel = h("span.lv-strip__label");
     var stripChips = h("div.lv-strip__chips", { role: "tablist", "aria-label": "Kampene i rotasjonen" });
+    // Chips cut off at an edge fade out there, so it shows there are more.
+    function paintStripEdges() {
+      var max = stripChips.scrollWidth - stripChips.clientWidth;
+      stripChips.classList.toggle("is-clip-left", max > 1 && stripChips.scrollLeft > 1);
+      stripChips.classList.toggle("is-clip-right", max > 1 && stripChips.scrollLeft < max - 1);
+    }
+    stripChips.addEventListener("scroll", paintStripEdges, { passive: true });
     strip.appendChild(h("div.lv-strip__play", { role: "group", "aria-label": "Avspilling" }, prevBtn, playBtn, nextBtn));
     strip.appendChild(stripLabel);
     strip.appendChild(stripChips);
@@ -143,7 +153,7 @@
       var art = h(
         "figure.lv-art",
         { "data-key": spec.key },
-        h("figcaption.lv-art__head", null, h("span.lv-art__name", null, spec.name), h("span.lv-art__dim", null, spec.width + "×" + spec.height), counter),
+        h("figcaption.lv-art__head", { title: spec.name + " " + spec.width + "×" + spec.height }, h("span.lv-art__name", null, spec.name), h("span.lv-art__dim", null, spec.width + "×" + spec.height), counter),
         frame,
         h("div.lv-art__foot", null, icon("link", 12), opens)
       );
@@ -156,17 +166,14 @@
       cards.push({ spec: spec, root: root, scaler: scaler, frame: frame, art: art, opens: opens, counter: counter, ctrl: null });
     });
 
+    // No matches yet: say so once. The steps and the one «try it» button are
+    // under Kamper.
     var empty = h(
       "div.lv-strip__empty",
       null,
       icon("info", 15),
-      h("span", null, h("b", null, "Ingen kamper ennå"), " – annonsen viser reserveplakaten. Hent arket under ", h("b", null, "Kamper"), ", eller prøv med eksempelkamper.")
+      h("span", null, h("b", null, "Ingen kamper ennå"), " – annonsen viser reserveplakaten til du henter kampene under ", h("b", null, "Kamper"), ".")
     );
-    var sample = form.button("Prøv eksempelkamper", { kind: "ghost", size: "sm", icon: "sparkles", onClick: function () {
-      var table = LD.readTable(LD.parseCsv(LD.templateCsv(new Date(), ";")));
-      app.patch({ rows: table.rows, columns: table.columns, warnings: table.warnings, source: { kind: "sample", liveUrls: [] }, fetchedAt: new Date().toISOString() });
-    } });
-    empty.appendChild(sample);
     strip.appendChild(empty);
 
     var canvas = h("div.lv-canvas", null, board);
@@ -320,7 +327,18 @@
         }
         chip.classList.toggle("is-active", on);
         chip.setAttribute("aria-selected", on ? "true" : "false");
+        if (on) keepChipInView(chip);
       });
+      paintStripEdges();
+    }
+
+    /** Scroll the chip row (only it) so the playing match's chip shows. */
+    function keepChipInView(chip) {
+      var box = stripChips.getBoundingClientRect();
+      var left = chip.getBoundingClientRect().left - box.left + stripChips.scrollLeft;
+      var right = left + chip.offsetWidth;
+      if (left < stripChips.scrollLeft) stripChips.scrollLeft = left - 16;
+      else if (right > stripChips.scrollLeft + stripChips.clientWidth) stripChips.scrollLeft = right - stripChips.clientWidth + 16;
     }
 
     function scopeWord(st) {
@@ -365,30 +383,51 @@
       canvas.setAttribute("data-bg", state.ui.bg);
     }
 
+    /**
+     * «Tilpass» for all formats: the larger of two layouts — every format in
+     * one row, or Desktop above the others — so the whole board shows
+     * without scrolling. Below MIN_FIT_SCALE it scrolls instead.
+     */
+    function fitAll(w, hgt) {
+      var desk = specs.filter(function (s) { return s.key === "desktop"; })[0];
+      var rest = specs.filter(function (s) { return s !== desk; });
+      var sumW = function (list) { return list.reduce(function (a, s) { return a + s.width; }, 0); };
+      var maxH = function (list) { return list.reduce(function (a, s) { return Math.max(a, s.height); }, 0); };
+      var restGaps = ROW_GAP * Math.max(0, rest.length - 1);
+      var rowScale = Math.min(1, (w - restGaps - (desk ? BOARD_GAP : 0)) / sumW(specs), (hgt - ART_CHROME) / maxH(specs));
+      var stackScale = desk
+        ? Math.min(1, w / Math.max(desk.width, sumW(rest) + restGaps), (hgt - 2 * ART_CHROME - BOARD_GAP) / (desk.height + maxH(rest)))
+        : rowScale;
+      var inRow = rowScale > stackScale + 0.01;
+      return { scale: Math.max(MIN_FIT_SCALE, inRow ? rowScale : stackScale), inRow: inRow };
+    }
+
     function fit() {
       var w = canvas.clientWidth - BOARD_PAD * 2;
-      var hgt = canvas.clientHeight - BOARD_PAD * 2 - 60;
+      var hgt = canvas.clientHeight - BOARD_PAD * 2;
       if (w <= 0) return;
       var zoom = state.ui.zoom;
       var scale;
+      var inRow = false;
       if (state.ui.layout === "fokus") {
         var c = cards.filter(function (x) { return x.spec.key === state.ui.focusKey; })[0];
-        var fitScale = Math.min(w / c.spec.width, Math.max(0.4, hgt / c.spec.height), 2);
+        var fitScale = Math.min(w / c.spec.width, Math.max(0.4, (hgt - ART_CHROME) / c.spec.height), 2);
         scale = zoom === "fit" ? fitScale : Number(zoom);
+      } else if (zoom === "fit") {
+        var best = fitAll(w, hgt);
+        scale = best.scale;
+        inRow = best.inRow;
       } else {
-        var trioW = specs.filter(function (s) { return s.key !== "desktop"; }).reduce(function (sum, s) { return sum + s.width; }, 0) + ROW_GAP * 2;
-        // Fit: both rows side by side in the width, and — down to 70 % — in
-        // the height too, so the whole board is visible without scrolling.
-        var boardH = 500 + 400 + ROW_GAP + 2 * 46;
-        scale = zoom === "fit" ? Math.min(1, w / trioW, Math.max(0.7, hgt / boardH)) : Number(zoom);
-        if (zoom === "fit" && scale < 0.55) scale = Math.min(1, w / 580);
+        scale = Number(zoom);
       }
+      board.classList.toggle("is-row", inRow);
       cards.forEach(function (c) {
         c.scaler.style.transform = "scale(" + scale + ")";
         c.frame.style.width = Math.round(c.spec.width * scale) + "px";
         c.frame.style.height = Math.round(c.spec.height * scale) + "px";
       });
       board.style.setProperty("--art-scale", scale);
+      paintStripEdges();
     }
     window.addEventListener("resize", fit);
     var ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(function () { fit(); }) : null;

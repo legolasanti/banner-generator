@@ -36,8 +36,41 @@
     ["headline", "Overskrift"], ["text", "Tekst"],
   ];
 
+  // A Google Sheets link, with or without https://; the second form also has
+  // the sheet's ID (a published /d/e/… link counts).
+  var SHEETS_LINK = /^(?:https?:\/\/)?docs\.google\.com\/spreadsheets\//i;
+  var SHEETS_LINK_WITH_ID = /^(?:https?:\/\/)?docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/(?:e\/)?[\w-]{20,}/i;
+
   function pad2(n) {
     return (n < 10 ? "0" : "") + n;
+  }
+
+  /** Why a pasted link cannot be a Google Sheet, or "" when it can. */
+  function sheetLinkProblem(url) {
+    if (!url) return "Lim inn lenken til regnearket først.";
+    if (!SHEETS_LINK.test(url)) return "Dette er ikke en Google Sheets-lenke – den skal starte med docs.google.com/spreadsheets";
+    if (!SHEETS_LINK_WITH_ID.test(url)) return "Lenken mangler regnearkets ID. Kopier hele adressen fra adressefeltet i Google Sheets.";
+    return "";
+  }
+
+  /** The server's reason in words that say what to do about it. */
+  function explainSheetError(message) {
+    var m = String(message || "");
+    if (/HTTP 404/.test(m)) return "Fant ikke regnearket (HTTP 404). Lenken er feil, eller arket er slettet – kopier lenken på nytt fra adressefeltet i Google Sheets.";
+    if (/ikke delt/i.test(m)) return "Regnearket er ikke delt. Åpne det i Google Sheets, velg Del → Alle med lenken (Leser), og hent på nytt.";
+    if (/HTTP 40[13]|Fikk ikke tilgang/i.test(m)) return "Fikk ikke åpne regnearket: det er ikke delt, eller lenken peker på et ark som ikke finnes. Velg Del → Alle med lenken (Leser) i Google Sheets, og sjekk at lenken er kopiert helt.";
+    return m || "Kunne ikke lese regnearket.";
+  }
+
+  /** Sheet rows with at least one warning (row 0 = about the whole sheet). */
+  function rowsWithWarnings(warnings) {
+    var seen = {};
+    (warnings || []).forEach(function (w) { if (w.row) seen[w.row] = true; });
+    return Object.keys(seen).length;
+  }
+
+  function kampWord(n) {
+    return n + (n === 1 ? " kamp" : " kamper");
   }
 
   function downloadText(name, text, type) {
@@ -76,14 +109,36 @@
       value: state.sheetUrl,
       placeholder: "https://docs.google.com/spreadsheets/d/…",
       ariaLabel: "Lenke til Google-regnearket",
-      onChange: function (v) { app.patch({ sheetUrl: v.trim() }, true); },
+      onChange: function (v) {
+        clearUrlError();
+        app.patch({ sheetUrl: v.trim() }, true);
+      },
       onEnter: function () { fetchSheet({ url: state.sheetUrl }); },
     });
     fetchBtn.addEventListener("click", function () { fetchSheet({ url: state.sheetUrl }); });
+    // The link's problem, under the field (not only in a toast that is gone
+    // before the fix is read).
+    var urlError = h("p.lv-field__error", { id: "lv-sheet-url-error", role: "alert", hidden: true });
+    var urlField = form.field("Lenke til Google-regnearket", urlInput);
+    urlField.appendChild(urlError);
+    function showUrlError(message) {
+      urlError.innerHTML = "";
+      urlError.appendChild(icon("alert", 14));
+      urlError.appendChild(h("span", null, message));
+      urlError.hidden = false;
+      urlInput.setAttribute("aria-invalid", "true");
+      urlInput.setAttribute("aria-describedby", urlError.id);
+    }
+    function clearUrlError() {
+      if (urlError.hidden) return;
+      urlError.hidden = true;
+      urlInput.removeAttribute("aria-invalid");
+      urlInput.removeAttribute("aria-describedby");
+    }
     var sheetPane = h(
       "div.lv-stack.lv-stack--tight",
       null,
-      form.field("Lenke til Google-regnearket", urlInput),
+      urlField,
       h("div.lv-actions", null, fetchBtn),
       form.note("info", ["Del arket med ", h("b", null, "Del → Alle med lenken (Leser)"), ". Det trenger annonsen også for å hente nye kamper selv."])
     );
@@ -142,7 +197,8 @@
       },
     });
 
-    root.appendChild(form.card("Hvor kommer kampene fra?", [modeSeg, sheetPane, pastePane, sourceStatus], { desc: "Annonsen viser dagens kamper fra arket, i norsk tid." }));
+    var sourceCard = form.card("Hvor kommer kampene fra?", [modeSeg, sheetPane, pastePane, sourceStatus], { desc: "Annonsen viser dagens kamper fra arket, i norsk tid." });
+    root.appendChild(sourceCard);
 
     // ---- template -----------------------------------------------------------
     var csvBtn = form.button("Last ned CSV-mal", { kind: "ghost", size: "sm", icon: "download", onClick: function () {
@@ -159,6 +215,7 @@
         function () { app.toast("Kunne ikke kopiere – bruk CSV-malen i stedet", "err"); }
       );
     } });
+    // The one «try it» button: in the start steps, while there are no matches.
     var sampleBtn = form.button("Prøv med eksempelkamper", { kind: "ghost", size: "sm", icon: "sparkles", onClick: loadSample });
 
     var colTable = h(
@@ -185,14 +242,14 @@
       h("div.lv-actions.lv-actions--stack", null, copyBtn, csvBtn),
       h("p.lv-fine", null, "«Kopier» legger malen på utklippstavlen og åpner et nytt Google-regneark – lim inn i A1, del arket og lim lenken inn over."),
       colDetails,
-      h("div.lv-divider"),
-      h("div.lv-sample", null, h("span.lv-fine", null, "Ingen ark ennå? Seks kamper over fire dager, så du kan prøve malene med en gang."), sampleBtn),
     ], { desc: "Riktige overskrifter og eksempelrader – start herfra." });
     root.appendChild(templateCard);
 
     // ---- matches ------------------------------------------------------------
+    // Without matches: the start steps, first in the panel. With matches: the
+    // list and its warnings, right under the source and above the template.
     var matchesHost = h("div");
-    root.appendChild(matchesHost);
+    root.insertBefore(matchesHost, sourceCard);
 
     function detectedColumns() {
       var cols = state.columns || {};
@@ -220,24 +277,27 @@
       matchesHost.innerHTML = "";
       renderSource();
       if (!state.rows.length) {
+        root.insertBefore(matchesHost, sourceCard);
         matchesHost.appendChild(
           h(
-            "div.lv-empty",
-            null,
-            h("div.lv-empty__art", { "aria-hidden": "true" }, icon("calendar", 26)),
-            h("h3.lv-empty__title", null, "Ingen kamper ennå"),
+            "section.lv-card.lv-start",
+            { "aria-labelledby": "lv-start-title" },
+            h("h3.lv-start__title", { id: "lv-start-title" }, icon("calendar", 18), "Ingen kamper ennå"),
+            state.warnings.length ? warningsNote() : null,
             h(
               "ol.lv-steps",
               null,
-              h("li", null, h("b", null, "Kopier malen"), " til et nytt Google-regneark, eller last ned CSV-en."),
+              h("li", null, h("b", null, "Kopier malen"), " under «Mal for regnearket» til et nytt Google-regneark, eller last ned CSV-en."),
               h("li", null, h("b", null, "Fyll inn kampene"), " – dato, tid og lag er nok."),
-              h("li", null, h("b", null, "Del arket"), " som «Alle med lenken» og lim lenken inn øverst.")
-            )
+              h("li", null, h("b", null, "Del arket"), " som «Alle med lenken» og lim lenken inn under.")
+            ),
+            h("div.lv-start__sample", null, h("span.lv-fine", null, "Vil du se det først? Seks kamper over fire dager."), sampleBtn)
           )
         );
         templateCard.classList.remove("is-compact");
         return;
       }
+      root.insertBefore(matchesHost, templateCard);
       templateCard.classList.add("is-compact");
       var nowMs = Date.now();
       var today = LD.osloParts(new Date(nowMs)).ymd;
@@ -281,7 +341,7 @@
           "button.lv-match.is-" + st.kind,
           { type: "button", title: "Vis denne kampen i forhåndsvisningen" },
           h("span.lv-match__time", null, r.time ? r.time.replace(":", state.design.clockSep === "." ? "." : ":") : "–"),
-          h("span.lv-match__main", null, h("span.lv-match__title", null, r.title), h("span.lv-match__meta", null, [r.league, r.odds ? "odds " + r.odds : ""].filter(Boolean).join(" · ") || "Rad " + (r.sheetRow || "–"))),
+          h("span.lv-match__main", null, h("span.lv-match__title", { title: r.title }, r.title), matchMeta(r)),
           h("span.lv-match__media", { title: r.video ? "Video" : r.image ? "Bilde" : "Animasjon" }, mediaIcon(r)),
           h("span.lv-pill.lv-pill--" + st.kind, null, st.text)
         );
@@ -307,16 +367,58 @@
       if (!current.length) list.appendChild(form.note("warn", "Alle kampene i arket er passert. Annonsen viser reserveplakaten til det kommer nye."));
 
       var children = [summary, colsLine];
-      if (state.warnings.length) {
-        children.push(
-          form.note("warn", [
-            h("b", null, state.warnings.length === 1 ? "Én rad trenger tilsyn" : state.warnings.length + " rader trenger tilsyn"),
-            h("ul.lv-warnlist", null, state.warnings.slice(0, 40).map(function (w) { return h("li", null, w.row ? h("span.lv-warnlist__row", null, "Rad " + w.row) : null, w.message); })),
-          ])
-        );
-      }
+      if (state.warnings.length) children.push(warningsNote());
       children.push(list);
       matchesHost.appendChild(form.card("Kampene", children, { desc: "Klikk en kamp for å se den i forhåndsvisningen." }));
+    }
+
+    /** League, and the odds in full on their own line (never cut off). */
+    function matchMeta(r) {
+      return h(
+        "span.lv-match__meta",
+        null,
+        r.league || !r.odds ? h("span", null, r.league || "Rad " + (r.sheetRow || "–")) : null,
+        r.odds ? h("span.lv-match__odds", null, "Odds ", h("span", null, r.odds.split(/\s*[-–—\/]\s*/).join(" · "))) : null
+      );
+    }
+
+    /**
+     * The rows that need a look, one line per sheet row. A row without a
+     * date, a readable time or a team is not in the ad, and says so.
+     */
+    function warningsNote() {
+      var byRow = [];
+      var index = {};
+      state.warnings.forEach(function (w) {
+        var key = w.row || "sheet:" + byRow.length;
+        if (!index[key]) {
+          index[key] = { row: w.row, messages: [], skipped: false };
+          byRow.push(index[key]);
+        }
+        index[key].messages.push(w.message);
+        if (w.skipped) index[key].skipped = true;
+      });
+      var n = rowsWithWarnings(state.warnings);
+      var title = n === 0 ? "Arket trenger tilsyn" : n === 1 ? "Én rad trenger tilsyn" : n + " rader trenger tilsyn";
+      var note = form.note("warn", [
+        h("b", null, title),
+        h(
+          "ul.lv-warnlist",
+          null,
+          byRow.slice(0, 40).map(function (g) {
+            return h(
+              "li.lv-warnlist__item",
+              null,
+              g.row ? h("span.lv-warnlist__row", null, "Rad " + g.row) : null,
+              h("span.lv-warnlist__msg", null, g.messages.join(" · ")),
+              g.skipped ? h("span.lv-warnlist__out", null, "Ikke med i annonsen") : null
+            );
+          })
+        ),
+      ]);
+      note.id = "lv-sheet-warnings";
+      note.tabIndex = -1;
+      return note;
     }
 
     function kpi(value, label, kind) {
@@ -339,12 +441,31 @@
         source: data.source || { kind: kind, liveUrls: [] },
         fetchedAt: new Date().toISOString(),
       });
-      if (!state.rows.length) app.toast("Fant ingen kamper – sjekk at arket har kolonnene Dato, Tid og lag", "err");
-      else app.toast(state.rows.length + " kamper hentet", "ok");
+      var n = state.rows.length;
+      var bad = rowsWithWarnings(state.warnings);
+      if (!n) app.toast("Fant ingen kamper – sjekk at arket har kolonnene Dato, Tid og lag", "err");
+      else if (bad) app.toast(kampWord(n) + ", " + bad + (bad === 1 ? " rad med feil" : " rader med feil") + " – se Kamper", "warn");
+      else if (state.warnings.length) app.toast(kampWord(n) + " hentet, med merknader – se Kamper", "warn");
+      else app.toast(kampWord(n) + " hentet", "ok");
     }
 
     function fetchSheet(body) {
-      if (body.url != null && !String(body.url).trim()) return app.toast("Lim inn lenken til regnearket først", "err");
+      if (body.url != null) {
+        var url = String(body.url).trim();
+        var problem = sheetLinkProblem(url);
+        if (problem) {
+          showUrlError(problem);
+          return Promise.resolve();
+        }
+        // The server wants the scheme; a link copied without it is still the sheet.
+        if (!/^https?:\/\//i.test(url)) {
+          url = "https://" + url;
+          urlInput.value = url;
+          app.patch({ sheetUrl: url }, true);
+        }
+        body = { url: url };
+        clearUrlError();
+      }
       busy(true);
       return fetch("/api/live/sheet", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
         .then(function (r) {
@@ -363,7 +484,9 @@
             accept({ rows: table.rows, columns: table.columns, warnings: table.warnings, source: { kind: "paste", liveUrls: [] } }, "paste");
             return;
           }
-          app.toast(err.message, "err");
+          // The source card may be scrolled away (Hent på nytt is in it too).
+          if (state.sourceMode !== "sheet") app.toast(explainSheetError(err.message), "err");
+          showUrlError(explainSheetError(err.message));
         })
         .then(function () { busy(false); });
     }
@@ -381,6 +504,13 @@
     }
 
     app.on("rows", renderMatches);
+    // The header's «N advarsler» chip: show them.
+    app.on("show-warnings", function () {
+      var note = root.querySelector("#lv-sheet-warnings");
+      if (!note) return;
+      note.scrollIntoView({ block: "start", behavior: "smooth" });
+      note.focus({ preventScroll: true });
+    });
     app.on("design", function (key) { if (key === "clockSep" || key === "finishedAfterMin") renderMatches(); });
     renderMatches();
     return root;

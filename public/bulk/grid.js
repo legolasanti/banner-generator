@@ -66,6 +66,7 @@
       }, "Skrifttykkelse")
     );
     dom.common = h("div.bk-toolbar__row.bk-common", { role: "group", "aria-label": "Felles for alle rader" });
+    dom.smart = smart;
 
     dom.toolbar = h(
       "div.bk-toolbar",
@@ -80,28 +81,85 @@
           h("p.bk-hint", null, "Sjekk radene, rett det som er merket Feil eller Sjekk, og generer nederst. Klikk en banner for å justere den.")
         ),
         h("div.bk-toolbar__spacer"),
-        dom.rulesBtn
+        buildSettings(smart)
       ),
+      // Product and formats only: the run-wide settings are in the popover
+      // above, so this row fits on one line down to 1024 px.
       h(
         "div.bk-toolbar__row.bk-toolbar__row--controls",
         null,
         h("div.bk-ctl", null, h("span.bk-ctl__label", null, "Produkt"), BULK.source.productSwitch()),
         h("span.bk-sep"),
-        h("div.bk-ctl", null, h("span.bk-ctl__label", null, "Formater"), dom.formatChips),
-        h("span.bk-sep"),
-        // Weight and crop wrap together on a narrow screen.
-        h(
-          "div.bk-ctlgroup",
-          null,
-          dom.weightCtl,
-          h("label.bk-check", { title: "Holder motivet i bildet når det beskjæres. Av = midt i bildet." }, smart, h("span", null, "Smart beskjæring"))
-        )
+        h("div.bk-ctl", null, h("span.bk-ctl__label", null, "Formater"), dom.formatChips)
       ),
       dom.common,
       buildListBar()
     );
     renderProductControls();
     return dom.toolbar;
+  }
+
+  /**
+   * «Innstillinger»: weight, smart crop and the text-size rules — settings
+   * for the whole run that are set once, not looked at per row. The button
+   * says what they are set to.
+   */
+  function buildSettings(smart) {
+    dom.settingsNow = h("span.bk-pop__now");
+    var btn = h(
+      "button.btn-ghost.btn-sm.bk-pop__btn",
+      { type: "button", "aria-expanded": "false", "aria-controls": "bk-settings" },
+      ui.icon("sliders", 14),
+      h("span", null, "Innstillinger"),
+      dom.settingsNow,
+      ui.icon("down", 14)
+    );
+    var panel = h(
+      "div.menu.bk-pop__panel",
+      { id: "bk-settings", role: "group", "aria-label": "Innstillinger for hele kjøringen", hidden: true },
+      dom.weightCtl,
+      h(
+        "label.bk-check.bk-pop__check",
+        null,
+        smart,
+        h("span", null, h("b", null, "Smart beskjæring"), h("small", null, "Holder motivet i bildet når det beskjæres. Av = midt i bildet."))
+      ),
+      dom.rulesBtn
+    );
+    var wrap = h("div.bk-pop", null, btn, panel);
+    function setOpen(on) {
+      panel.hidden = !on;
+      btn.setAttribute("aria-expanded", on ? "true" : "false");
+      if (on) document.addEventListener("mousedown", outside, true);
+      else document.removeEventListener("mousedown", outside, true);
+    }
+    function outside(e) {
+      if (!wrap.contains(e.target)) setOpen(false);
+    }
+    btn.addEventListener("click", function () { setOpen(panel.hidden); });
+    wrap.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape" || panel.hidden) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      btn.focus();
+    });
+    // Tabbing out of the panel closes it.
+    wrap.addEventListener("focusout", function (e) {
+      if (e.relatedTarget && !wrap.contains(e.relatedTarget)) setOpen(false);
+    });
+    dom.rulesBtn.addEventListener("click", function () { setOpen(false); });
+    smart.addEventListener("change", paintSettingsNow);
+    dom.weightCtl.addEventListener("click", function () { requestAnimationFrame(paintSettingsNow); });
+    return wrap;
+  }
+
+  function paintSettingsNow() {
+    var parts = [];
+    if (state.product === "houseads") parts.push(state.weight === "regular" ? "Normal" : "Halvfet");
+    parts.push(state.smartCrop ? "smart beskjæring" : "midt i bildet");
+    var text = parts.join(" · ");
+    dom.settingsNow.textContent = text.charAt(0).toUpperCase() + text.slice(1);
   }
 
   /** The format chips, and what shows only for some products. */
@@ -134,6 +192,7 @@
     dom.selGame.hidden = !store.has("gameType");
     dom.selGamePick.innerHTML = "";
     store.gamePresets().forEach(function (g) { dom.selGamePick.appendChild(h("option", { value: g.id }, g.label)); });
+    paintSettingsNow();
     renderCommon();
   }
 
@@ -493,48 +552,81 @@
     redrawVisible();
   }
 
-  // Gap between thumbnails (--space-4) and the narrowest a thumbnail can be
-  // before its label is drawn.
+  // Gap between thumbnails (--space-4) and, for the first paint, how wide a
+  // label is: "300×250" and its "110 %" side by side, or stacked.
   var THUMB_GAP = 16;
   var THUMB_LABEL_W = 84;
+  var THUMB_LABEL_STACKED_W = 56;
+  var LABEL_GAP = 6; // --space-1-5 between size and pill
+  var MIN_SCALE = 0.05;
   var lastScale = 0;
+  var lastTight = null;
 
   /**
    * The thumbnail scale: the S/M/L choice, but never so big that a row's
    * formats stop fitting on one line — a lone format wrapping under the rest
-   * reads as a different banner.
+   * reads as a different banner. When the labels side by side ("300×250
+   * 110 %") would leave the frames tiny, the labels stack instead.
    */
   function applyScale() {
     // ReadPeak's and Norsk Tipping's formats are a third the width of the
     // widest house formats; drawn at the house scale they would be stamps.
     var boost = state.product === "houseads" ? 1 : SMALL_FORMAT_BOOST;
-    var scale = Math.min((DENSITY[state.density] || DENSITY.m) * boost, fitScale());
-    if (scale === lastScale) return;
+    var want = (DENSITY[state.density] || DENSITY.m) * boost;
+    var fit = fitScales();
+    var tight = false;
+    var scale = want;
+    if (want > fit.inline) {
+      tight = fit.inline < 0.8 * Math.min(want, fit.stacked);
+      scale = tight ? Math.min(want, fit.stacked) : fit.inline;
+    }
+    scale = Math.max(scale, MIN_SCALE);
+    if (scale === lastScale && tight === lastTight) return;
     lastScale = scale;
+    lastTight = tight;
+    dom.list.classList.toggle("is-tight", tight);
     dom.list.style.setProperty("--bk-scale", scale);
   }
 
-  function fitScale() {
+  /** The largest scales at which a row's formats fit on one line, labels side by side or stacked. */
+  function fitScales() {
     var specs = store.specs();
     var box = dom.list && dom.list.querySelector(".bk-card:not([hidden]) .bk-thumbs");
     var avail = box ? box.clientWidth : 0;
-    if (!specs.length || !avail) return Infinity;
-    // Labels wider than their frame take room too. Measure the drawn ones
-    // ("300×250 110 %" is wider than "300×250"); the constant covers first paint.
-    var labelW = THUMB_LABEL_W;
-    dom.list.querySelectorAll(".bk-card:not([hidden]) .bk-thumb__label").forEach(function (l) { labelW = Math.max(labelW, l.scrollWidth); });
+    if (!specs.length || !avail) return { inline: Infinity, stacked: Infinity };
+    // Measure the drawn labels; the constants cover the first paint.
+    var dimW = 0;
+    var pillW = 0;
+    dom.list.querySelectorAll(".bk-card:not([hidden]) .bk-thumb__label").forEach(function (l) {
+      var dim = l.querySelector(".bk-thumb__dim");
+      var pill = l.querySelector(".bk-pill");
+      if (dim) dimW = Math.max(dimW, dim.offsetWidth);
+      if (pill) pillW = Math.max(pillW, pill.offsetWidth);
+    });
+    var inlineW = dimW ? dimW + LABEL_GAP + pillW : THUMB_LABEL_W;
+    var stackedW = dimW ? Math.max(dimW, pillW) : THUMB_LABEL_STACKED_W;
     // A pixel per thumbnail for sub-pixel rounding.
-    avail -= specs.length;
-    var gaps = THUMB_GAP * (specs.length - 1);
-    var sum = specs.reduce(function (a, sp) { return a + sp.width; }, 0);
-    var scale = (avail - gaps) / sum;
-    // Shrink until frames and labels fit together.
-    for (var i = 0; i < 6; i++) {
-      var total = gaps + specs.reduce(function (a, sp) { return a + Math.max(sp.width * scale, labelW); }, 0);
-      if (total <= avail) break;
-      scale *= avail / total;
+    var room = avail - specs.length - THUMB_GAP * (specs.length - 1);
+    var widths = specs.map(function (sp) { return sp.width; });
+    return { inline: solveScale(room, widths, inlineW), stacked: solveScale(room, widths, stackedW) };
+  }
+
+  /**
+   * The largest scale at which frames `widths` fit in `room`, where a frame
+   * narrower than its label takes the label's width. 0 = never.
+   */
+  function solveScale(room, widths, labelW) {
+    var sorted = widths.slice().sort(function (a, b) { return a - b; });
+    for (var k = 0; k < sorted.length; k++) {
+      // The k narrowest take their label's width; the rest share what is left.
+      var space = room - k * labelW;
+      if (space <= 0) return 0;
+      var rest = sorted.slice(k).reduce(function (a, w) { return a + w; }, 0);
+      var scale = space / rest;
+      if (sorted[k] * scale >= labelW) return scale;
     }
-    return Math.max(scale, 0.1);
+    // Every frame is narrower than its label: the labels set the width.
+    return sorted.length * labelW <= room ? labelW / sorted[sorted.length - 1] : 0;
   }
 
   // ---- row cards --------------------------------------------------------
@@ -685,21 +777,28 @@
       var f = row.fit[spec.type];
       var scale = store.scaleOf(row, spec.type);
       var bad = f && !f.fits;
+      var pct = Math.round(scale * 100) + " %";
+      var manual = row.manual[spec.type] != null;
+      // A warning sign, not a "!" — «! 70 %» read as «170 %».
       var pill = h(
-        "span.bk-pill" + (bad ? ".is-bad" : "") + (row.manual[spec.type] != null ? ".is-manual" : ""),
-        { title: row.manual[spec.type] != null ? "Satt for hånd" : "Valgt automatisk" },
-        bad ? "! " : "",
-        Math.round(scale * 100) + " %"
+        "span.bk-pill" + (bad ? ".is-bad" : "") + (manual ? ".is-manual" : ""),
+        { title: bad ? "Teksten får ikke plass" : manual ? "Satt for hånd" : "Valgt automatisk" },
+        bad ? ui.icon("alert", 11) : null,
+        pct
       );
       var bn = h("div.bn");
+      var dims = spec.width + "×" + spec.height;
+      // Named by format, not by the banner text inside it (that is hidden from
+      // screen readers: it would be read out once per format).
       var stage = h(
         "button.bk-thumb" + (bad ? ".is-bad" : ""),
         {
           type: "button",
-          title: spec.name + " " + spec.width + "×" + spec.height + " – klikk for å justere",
+          title: spec.name + " " + dims + " – klikk for å justere",
+          "aria-label": spec.name + " " + dims + ", tekst " + pct + (bad ? ", får ikke plass" : "") + " – juster",
         },
-        h("span.bk-thumb__frame", null, h("span.bk-thumb__scaler", null, bn)),
-        h("span.bk-thumb__label", null, spec.width + "×" + spec.height, pill)
+        h("span.bk-thumb__frame", { "aria-hidden": "true" }, h("span.bk-thumb__scaler", null, bn)),
+        h("span.bk-thumb__label", { "aria-hidden": "true" }, h("span.bk-thumb__dim", null, dims), pill)
       );
       // Custom properties need setProperty; Object.assign(style) ignores them.
       stage.style.setProperty("--w", spec.width);

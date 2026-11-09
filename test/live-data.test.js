@@ -45,11 +45,18 @@ test("reading the sheet", async (t) => {
   });
 
   await t.test("reports what it could not read, row by row, and keeps the rest", () => {
-    const out = LD.readTable([["Dato", "Tid", "Kamp", "Lenke"], ["ikke en dato", "21:00", "A - B", ""], ["20.10.2026", "", "C - D", "ftp://x"]]);
-    assert.equal(out.rows.length, 1);
-    assert.ok(out.warnings.some((w) => w.row === 2 && /Datoen/.test(w.message)));
-    assert.ok(out.warnings.some((w) => w.row === 3 && /klokkeslett/i.test(w.message)));
-    assert.ok(out.warnings.some((w) => w.row === 3 && /https/.test(w.message)));
+    const out = LD.readTable([
+      ["Dato", "Tid", "Kamp", "Lenke"],
+      ["ikke en dato", "21:00", "A - B", ""],
+      ["20.10.2026", "", "C - D", ""],
+      ["20.10.2026", "25:99", "E - F", ""],
+      ["20.10.2026", "20:00", "G - H", "ftp://x"],
+    ]);
+    assert.deepEqual(out.rows.map((r) => r.title), ["G – H"]);
+    assert.ok(out.warnings.some((w) => w.row === 2 && /Datoen/.test(w.message) && w.skipped));
+    assert.ok(out.warnings.some((w) => w.row === 3 && /klokkeslett/i.test(w.message) && w.skipped));
+    assert.ok(out.warnings.some((w) => w.row === 4 && /«25:99»/.test(w.message) && w.skipped), "an unreadable kick-off keeps the row out of the ad");
+    assert.ok(out.warnings.some((w) => w.row === 5 && /https/.test(w.message) && !w.skipped), "a bad link alone does not");
     assert.equal(out.rows[0].link, "", "a bad link is dropped, not shipped");
   });
 

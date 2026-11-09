@@ -35,15 +35,19 @@
       var root2 = h("div.bn");
       var scaler = h("div.lv-tpl__scaler", null, root2);
       var stage = h("div.lv-tpl__stage", null, scaler);
+      // The «Liste» / «Kode» flag sits beside the name, not on the thumbnail,
+      // where it would cover the template's own title.
+      var flag = t.mode === "list"
+        ? h("span.lv-tpl__flag", null, "Liste")
+        : t.custom
+          ? h("span.lv-tpl__flag.lv-tpl__flag--code", null, icon("code", 11), "Kode")
+          : null;
       var card = h(
-        "button.lv-tpl",
+        "button.lv-tpl" + (t.custom ? ".lv-tpl--custom" : ""),
         { type: "button", role: "radio", "data-id": t.id, title: t.description },
         stage,
         h("span.lv-tpl__check", { "aria-hidden": "true" }, icon("check", 12)),
-        t.mode === "list" ? h("span.lv-tpl__flag", null, "Liste") : null,
-        t.custom ? h("span.lv-tpl__flag.lv-tpl__flag--code", null, icon("code", 11), "Kode") : null,
-        h("span.lv-tpl__name", null, t.name),
-        h("span.lv-tpl__desc", null, t.description)
+        h("span.lv-tpl__text", null, h("span.lv-tpl__name", null, h("span", null, t.name), flag), h("span.lv-tpl__desc", null, t.description))
       );
       card.addEventListener("click", function () {
         if (t.custom && !state.design.customHtml) {
@@ -106,7 +110,7 @@
 
     root.appendChild(
       form.card("Mal", [gallery, h("div.lv-actions", null, codeLink)], {
-        desc: "Hvordan hver kamp ser ut, i alle fire formatene. Hold pekeren over en mal for å se den rotere.",
+        desc: "Hvordan hver kamp ser ut, i alle formatene. Hold pekeren over en mal for å se den rotere.",
       })
     );
 

@@ -20,6 +20,10 @@
   var h = window.WPE.util.h;
 
   var IMAGE_CONCURRENCY = 4;
+  // A Google Sheets link, with or without https://; the second form also has
+  // the sheet's ID (a published /d/e/… link counts).
+  var SHEETS_LINK = /^(?:https?:\/\/)?docs\.google\.com\/spreadsheets\//i;
+  var SHEETS_LINK_WITH_ID = /^(?:https?:\/\/)?docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/(?:e\/)?[\w-]{20,}/i;
   var imageQueue = [];
   var imageActive = 0;
   // URL → finished image, so reloading the sheet does not fetch again.
@@ -44,6 +48,23 @@
         if (!res.ok) throw new Error(data.error || "Noe gikk galt (HTTP " + res.status + ")");
         return data;
       });
+  }
+
+  /** Why a pasted link cannot be a Google Sheet, or "" when it can. */
+  function sheetLinkProblem(url) {
+    if (!url) return "Lim inn lenken til regnearket først.";
+    if (!SHEETS_LINK.test(url)) return "Dette er ikke en Google Sheets-lenke – den skal starte med docs.google.com/spreadsheets";
+    if (!SHEETS_LINK_WITH_ID.test(url)) return "Lenken mangler regnearkets ID. Kopier hele adressen fra adressefeltet i Google Sheets.";
+    return "";
+  }
+
+  /** The server's reason in words that say what to do about it. */
+  function explainSheetError(message) {
+    var m = String(message || "");
+    if (/HTTP 404/.test(m)) return "Fant ikke regnearket (HTTP 404). Lenken er feil, eller arket er slettet – kopier lenken på nytt fra adressefeltet i Google Sheets.";
+    if (/ikke delt/i.test(m)) return "Regnearket er ikke delt. Åpne det i Google Sheets, velg Del → Alle med lenken (Leser), og hent på nytt.";
+    if (/HTTP 40[13]|Fikk ikke tilgang/i.test(m)) return "Fikk ikke åpne regnearket: det er ikke delt, eller lenken peker på et ark som ikke finnes. Velg Del → Alle med lenken (Leser) i Google Sheets, og sjekk at lenken er kopiert helt.";
+    return m || "Kunne ikke lese regnearket.";
   }
 
   // ---- loading the sheet --------------------------------------------------
@@ -177,7 +198,9 @@
         if (row.imageUrl === url) store.updateRow(row, { image: image });
       })
       .catch(function (err) {
-        if (row.imageUrl === url) store.updateRow(row, { image: { status: "error", error: err.message } });
+        // A dead link is fixed with a new one; say where.
+        var message = /HTTP 404/.test(err.message) ? err.message + " – lim inn en ny lenke i Juster" : err.message;
+        if (row.imageUrl === url) store.updateRow(row, { image: { status: "error", error: message } });
       });
   }
 
@@ -389,16 +412,35 @@
       "aria-label": "Lenke til Google Sheets",
     });
     var linkBtn = h("button.btn-primary.bk-btn-load", { type: "button" }, h("span.fetch-spinner", { "aria-hidden": "true" }), h("span", null, "Hent arket"));
+    // The link's problem, under the field: a toast is gone before the fix is read.
+    var linkError = h("p.bk-field-error", { id: "bk-sheet-url-error", role: "alert", hidden: true });
+    var showLinkError = function (message) {
+      linkError.textContent = message;
+      linkError.hidden = false;
+      linkInput.setAttribute("aria-invalid", "true");
+      linkInput.setAttribute("aria-describedby", linkError.id);
+    };
+    var clearLinkError = function () {
+      if (linkError.hidden) return;
+      linkError.hidden = true;
+      linkInput.removeAttribute("aria-invalid");
+      linkInput.removeAttribute("aria-describedby");
+    };
+    linkInput.addEventListener("input", clearLinkError);
     var runLink = function () {
       var url = linkInput.value.trim();
-      if (!url) {
-        toast("Lim inn lenken til regnearket først", "err");
+      var problem = sheetLinkProblem(url);
+      if (problem) {
+        showLinkError(problem);
         linkInput.focus();
         return;
       }
+      // The server wants the scheme; a link copied without it is still the sheet.
+      if (!/^https?:\/\//i.test(url)) url = linkInput.value = "https://" + url;
+      clearLinkError();
       busy(linkBtn, true);
       fromUrl(url)
-        .catch(function (err) { toast(err.message, "err"); })
+        .catch(function (err) { showLinkError(explainSheetError(err.message)); })
         .then(function () { busy(linkBtn, false); });
     };
     linkBtn.addEventListener("click", runLink);
@@ -528,7 +570,7 @@
               "link",
               "Google Sheets-lenke",
               "Lim inn lenken til arket. Lenken til en bestemt fane virker – den fanen brukes.",
-              [linkInput, h("p.bk-hint", null, "Arket må være delt: Del → «Alle med lenken» → Leser.")],
+              [linkInput, linkError, h("p.bk-hint", null, "Arket må være delt: Del → «Alle med lenken» → Leser.")],
               linkBtn,
               true
             ),

@@ -88,7 +88,7 @@
     dom.zoom = h("input", { type: "range", min: 0, max: 30, step: 1, "aria-label": "Zoom" });
     dom.zoomOut = h("output");
     dom.zoom.addEventListener("input", function () {
-      dom.zoomOut.textContent = dom.zoom.value + " %";
+      paintZoom(+dom.zoom.value);
       store.updateRow(current, { zoom: +dom.zoom.value }, { touch: true });
     });
     initDrag();
@@ -332,6 +332,13 @@
     dom.photo.addEventListener("load", placeDot);
   }
 
+  /** The zoom as the photo's size: 100 % is the photo as cropped, «Zoom 0 %» read as no photo. */
+  function paintZoom(extra) {
+    var text = 100 + extra + " %";
+    dom.zoomOut.textContent = text;
+    dom.zoom.setAttribute("aria-valuetext", text);
+  }
+
   // ---- previews ---------------------------------------------------------
   function renderPreviews() {
     var row = current;
@@ -389,14 +396,16 @@
         null,
         h("header.pcard__head", null, h("span.pcard__name", null, spec.name), h("span.pcard__dim", null, spec.width + " × " + spec.height)),
         h("div.pcard__stage", null, stage),
+        // The note above the controls, so the Auto/slider rows sit at the
+        // bottom of every card and line up across a row of cards.
+        note ? h("p.bk-ed__fitnote" + (f && !f.fits ? ".is-bad" : ""), null, note) : null,
         h(
           "div.bk-ed__size",
           null,
           h("label.bk-check", { title: "Følg tekststørrelse-reglene" }, auto, h("span", null, "Auto")),
           slider,
           out
-        ),
-        note ? h("p.bk-ed__fitnote" + (f && !f.fits ? ".is-bad" : ""), null, note) : null
+        )
       );
       dom.previews.appendChild(card);
     });
@@ -437,7 +446,7 @@
     dom.focusNote.textContent = row.pos ? "· satt for hånd" : row.sheetFocus ? "· fra arket" : state.smartCrop && img.focus ? "· automatisk" : "· midten";
     dom.autoFocus.hidden = !row.pos;
     dom.zoom.value = row.zoom || 0;
-    dom.zoomOut.textContent = (row.zoom || 0) + " %";
+    paintZoom(row.zoom || 0);
     placeDot();
 
     if (document.activeElement !== dom.headline && dom.headline.value !== row.headline) dom.headline.value = row.headline;

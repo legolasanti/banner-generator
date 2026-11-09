@@ -475,10 +475,13 @@
       var sheetRow = best + 2 + k; // 1-based, as the user sees it in Sheets
       var out = normalizeRow(raw, k);
       out.row.sheetRow = sheetRow;
+      // A row without a date, a readable kick-off or a team cannot be placed
+      // on air: it stays out of the ad and its warnings say so.
+      var usable = !!(out.row.date && out.row.time && out.row.title);
       out.problems.forEach(function (message) {
-        warnings.push({ row: sheetRow, message: message });
+        warnings.push(usable ? { row: sheetRow, message: message } : { row: sheetRow, message: message, skipped: true });
       });
-      if (out.row.date && out.row.title) rows.push(out.row);
+      if (usable) rows.push(out.row);
     });
     if (table.length - (best + 1) > MAX_ROWS) {
       warnings.push({ row: 0, message: "Bare de første " + MAX_ROWS + " radene er lest." });

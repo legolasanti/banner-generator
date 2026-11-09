@@ -473,7 +473,7 @@
     return {
       id: job.id, status: job.status, total: job.total, done: job.done, failed: job.failed,
       startedAt: job.startedAt, finishedAt: job.finishedAt, entryId: job.entryId, error: job.error,
-      formats: job.formats, outputType: job.outputType, rids: job.rids || null,
+      formats: job.formats, outputType: job.outputType, rids: job.rids || null, sig: job.sig || null,
       rows: (job.rows || []).map(function (r) {
         return { rid: r.rid, status: r.status, error: r.error, code: r.code, notes: r.notes, smaller: r.smaller };
       }),

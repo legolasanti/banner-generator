@@ -182,6 +182,52 @@
     return spec.width + "×" + spec.height;
   }
 
+  /** "300×250", "300×250 og 320×400", "300×250, 580×500 og 320×400". */
+  function listDims(specs) {
+    var names = specs.map(dims);
+    return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " og " + names[names.length - 1];
+  }
+
+  function range(values) {
+    var lo = Math.min.apply(null, values);
+    var hi = Math.max.apply(null, values);
+    return lo === hi ? String(lo) : lo + "–" + hi;
+  }
+
+  /**
+   * The same problem in several formats is one line, not one per format:
+   * per-format findings are collected by kind, then said once, naming the
+   * formats (or «alle N formater»). A finding in one format keeps the short
+   * «300×250: …» form.
+   */
+  function formatGroups(total) {
+    var groups = [];
+    var byKey = {};
+    return {
+      add: function (key, level, spec, data, say) {
+        var g = byKey[key];
+        if (!g) {
+          g = byKey[key] = { level: level, specs: [], data: [], say: say };
+          groups.push(g);
+        }
+        g.specs.push(spec);
+        g.data.push(data);
+      },
+      flush: function (add) {
+        groups.forEach(function (g) {
+          var one = g.specs.length === 1;
+          var where = one ? dims(g.specs[0]) : g.specs.length === total && total > 1 ? "alle " + total + " formater" : listDims(g.specs);
+          add(g.level, g.say(one, where, g.data), one ? g.specs[0].type : null);
+        });
+      },
+    };
+  }
+
+  /** «…» in one format, «I alle 6 formater: …» / «… i 300×250 og 980×300» in several. */
+  function sayIn(one, where, text) {
+    return one ? where + ": " + text : text.charAt(0).toUpperCase() + text.slice(1) + " i " + where;
+  }
+
   /** Rebuild row.issues and row.level from the current state. */
   function evaluate(row) {
     var issues = [];
@@ -199,25 +245,37 @@
     else if (img.status === "waiting" || img.status === "loading") add("pending", "Henter bilde …");
 
     if (row.headline) {
+      var groups = formatGroups(specs.length);
       specs.forEach(function (spec) {
         var f = row.fit[spec.type];
         if (!f) return;
         if (!f.fits) {
           var max = spec.autoFit && spec.autoFit.maxChars;
           var withIngress = !spec.autoFit && store.has("subtitle") && row.subtitle && spec.type === "readpeak";
-          var text =
-            f.reason === "langt-ord"
-              ? dims(spec) + ": «" + f.brokenWord + "» er for langt for én linje"
-              : f.manual
-              ? dims(spec) + ": får ikke plass på " + Math.round(f.scale * 100) + " % – sett størrelsen lavere eller på Auto"
-              : dims(spec) + ": overskriften er for lang" + (withIngress ? " sammen med ingressen" : "") +
-                " (" + f.chars + " tegn" + (max ? ", maks ca. " + max : "") + ")";
-          add("error", text, spec.type);
+          if (f.reason === "langt-ord") {
+            groups.add("word:" + f.brokenWord, "error", spec, null, function (one, where) {
+              return sayIn(one, where, "«" + f.brokenWord + "» er for langt for én linje");
+            });
+          } else if (f.manual) {
+            groups.add("manual", "error", spec, Math.round(f.scale * 100), function (one, where, pcts) {
+              return sayIn(one, where, "får ikke plass på " + range(pcts) + " %") + " – sett størrelsen lavere eller på Auto";
+            });
+          } else {
+            groups.add("long" + (withIngress ? "+ingress" : ""), "error", spec, max || 0, function (one, where, maxes) {
+              var known = maxes.filter(Boolean);
+              var limit = known.length ? ", maks ca. " + range(known) : "";
+              var fix = known.length && !one ? " – kort ned til ~" + Math.min.apply(null, known) + " tegn" : "";
+              return sayIn(one, where, "overskriften er for lang" + (withIngress ? " sammen med ingressen" : "")) + " (" + f.chars + " tegn" + limit + ")" + fix;
+            });
+          }
         } else if (!f.manual && f.scale < f.ruleScale - 1e-6) {
-          add("info", dims(spec) + " satt ned til " + Math.round(f.scale * 100) + " % for å få plass", spec.type);
+          groups.add("smaller", "info", spec, Math.round(f.scale * 100), function (one, where, pcts) {
+            return one ? where + " satt ned til " + pcts[0] + " % for å få plass" : "Overskriften satt ned for å få plass i " + where + " (" + range(pcts) + " %)";
+          });
         }
-        copyIssues(spec, f.copy, row, add);
+        copyIssues(spec, f.copy, row, groups);
       });
+      groups.flush(add);
     }
 
     // A photo smaller than the frame it fills will look soft. Measured against
@@ -278,19 +336,21 @@
     }
   }
 
-  /** What inspectCopy found, in words, for one format. */
-  function copyIssues(spec, copy, row, add) {
+  /** What inspectCopy found, in words, for one format (merged across formats by `groups`). */
+  function copyIssues(spec, copy, row, groups) {
     if (!copy) return;
-    var d = dims(spec);
-    if (copy.subtitleWord) add("error", d + ": «" + copy.subtitleWord + "» i ingressen er for langt for én linje", spec.type);
-    else if (copy.subtitleCut) add("error", d + ": ingressen er for lang (" + A.countChars(row.subtitle) + " tegn)", spec.type);
-    if (copy.ctaCut) add("error", d + ": knappeteksten får ikke plass", spec.type);
-    else if (copy.ctaWraps) add("error", d + ": knappeteksten går over to linjer – gjør den kortere", spec.type);
-    if (copy.brandWraps) add("warn", d + ": merkevaren går over to linjer", spec.type);
+    var simple = function (key, level, text, tail) {
+      groups.add(key, level, spec, null, function (one, where) { return sayIn(one, where, text) + (tail || ""); });
+    };
+    if (copy.subtitleWord) simple("sub-word:" + copy.subtitleWord, "error", "«" + copy.subtitleWord + "» i ingressen er for langt for én linje");
+    else if (copy.subtitleCut) simple("sub-cut", "error", "ingressen er for lang", " (" + A.countChars(row.subtitle) + " tegn)");
+    if (copy.ctaCut) simple("cta-cut", "error", "knappeteksten får ikke plass");
+    else if (copy.ctaWraps) simple("cta-wraps", "error", "knappeteksten går over to linjer", " – gjør den kortere");
+    if (copy.brandWraps) simple("brand-wraps", "warn", "merkevaren går over to linjer");
     // The standard odds lines are cut on the 320×400 in the single tab too
     // (the strip is 62 % wide there), so this is said, not counted against
     // the row — otherwise every Norsk Tipping row would be «Sjekk».
-    if (copy.vinnerCut) add("info", d + ": vinnersjansen vises forkortet («…»)", spec.type);
+    if (copy.vinnerCut) simple("vinner-cut", "info", "vinnersjansen vises forkortet («…»)");
   }
 
   /** Re-evaluate without refitting (output settings changed). */

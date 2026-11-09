@@ -70,7 +70,7 @@
       renderResult();
     }, "Mappestruktur");
     dom.name = h("input.bk-input.bk-name", { type: "text", id: "bk-zipname", maxlength: 60, placeholder: "navn på ZIP-filen", value: o.name || "", "aria-label": "Navn på ZIP-filen" });
-    dom.name.addEventListener("input", function () { state.output.name = dom.name.value; store.persist(); });
+    dom.name.addEventListener("input", function () { state.output.name = dom.name.value; store.persist(); refresh(); });
     dom.click = h("input.bk-input", { type: "url", id: "bk-clickurl", placeholder: "https://… brukes der arket ikke har klikk-lenke", value: o.clickUrl || "", spellcheck: "false", "aria-label": "Standard klikk-lenke" });
     var ct = null;
     dom.click.addEventListener("input", function () {
@@ -132,11 +132,17 @@
     var pending = c.pending || 0;
     var fitting = BULK.fit.isBusy();
 
+    // With the result of exactly this run on screen, its download is the
+    // next step: «Generer» steps back until something is changed.
+    var again = !running && !!state.job && !!state.job.entryId && !!state.job.sig && state.job.sig === signature();
     dom.go.disabled = running || !ready || pending > 0 || fitting;
     dom.go.classList.toggle("is-loading", !!running);
+    dom.go.classList.toggle("is-again", again);
     var label = dom.go.querySelector(".btn-generate__label");
     label.textContent = running
       ? "Genererer …"
+      : again
+      ? "Generer på nytt"
       : "Generer " + ready + (ready === 1 ? " banner" : " bannere") + " · " + ready * formats + " filer";
 
     var parts = [];
@@ -197,6 +203,14 @@
     };
   }
 
+  /** A short fingerprint of what a run would send (rows and options). */
+  function signature(body) {
+    var text = JSON.stringify(body || payload(store.sendable()));
+    var hash = 5381;
+    for (var i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+    return text.length + ":" + (hash >>> 0).toString(36);
+  }
+
   function defaultName() {
     var src = state.source || {};
     var base = src.sheetName || (src.name ? src.name.replace(/\.[a-z0-9]+$/i, "") : "") || state.product + "-bulk";
@@ -218,15 +232,18 @@
     clearRunMarks();
     dom.result.hidden = true;
     refresh();
+    var body = payload(rows);
+    var sig = signature(body);
     fetch("/api/bulk/jobs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload(rows)),
+      body: JSON.stringify(body),
     })
       .then(BULK.source.readJson)
       .then(function (job) {
         starting = false;
         job.rids = rows.map(function (r) { return r.rid; });
+        job.sig = sig;
         track(job);
       })
       .catch(function (err) {
@@ -263,6 +280,7 @@
         if (state.job !== job) return;
         pollFailures = 0;
         next.rids = job.rids;
+        next.sig = job.sig;
         state.job = next;
         // The first finished banner creates the history entry: remember it,
         // so a reload or a restart still has the download of what was made.
@@ -473,6 +491,7 @@
       .then(BULK.source.readJson)
       .then(function (job) {
         job.rids = saved.rids || null;
+        job.sig = saved.sig || null;
         mirrorRows(job);
         if (isRunning(job)) track(job);
         else {

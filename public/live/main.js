@@ -136,7 +136,7 @@
     if (!host) return;
     var t = h("div.toast" + (kind ? ".toast--" + kind : ""), null, h("span.toast__dot"), h("span", null, message));
     host.appendChild(t);
-    setTimeout(function () { t.remove(); }, kind === "err" ? 7000 : 3500);
+    setTimeout(function () { t.remove(); }, kind === "err" || kind === "warn" ? 7000 : 3500);
   }
 
   // ---- the config the runtime reads (same shape as the package) -------------
@@ -212,9 +212,9 @@
     if (picked.scope === "today") out.push({ text: picked.slides.length + " i dag", kind: "ok" });
     else if (picked.scope === "next") out.push({ text: "neste: " + LD.dayWord(picked.dayOffset, picked.ymd).toLowerCase(), kind: "" });
     else out.push({ text: "ingen i dag", kind: "warn" });
-    if (state.warnings.length) out.push({ text: state.warnings.length + (state.warnings.length === 1 ? " advarsel" : " advarsler"), kind: "warn" });
+    if (state.warnings.length) out.push({ text: state.warnings.length + (state.warnings.length === 1 ? " advarsel" : " advarsler"), kind: "warn", action: "warnings" });
     var live = state.design.liveRefresh && state.source && state.source.liveUrls && state.source.liveUrls.length;
-    out.push({ text: live ? "Live-oppdatering" : "Fast utvalg", kind: live ? "live" : "muted" });
+    out.push({ text: live ? "Live-oppdatering" : "Uten live-oppdatering", kind: live ? "live" : "muted" });
     return out;
   }
 
@@ -222,7 +222,18 @@
     if (!dom.stats) return;
     dom.stats.innerHTML = "";
     headerStats().forEach(function (s) {
-      dom.stats.appendChild(h("span.lv-chip" + (s.kind ? ".lv-chip--" + s.kind : ""), null, s.kind === "live" ? h("span.lv-chip__pulse") : null, s.text));
+      var cls = ".lv-chip" + (s.kind ? ".lv-chip--" + s.kind : "");
+      if (s.action === "warnings") {
+        // The warnings chip opens Kamper at the list of rows to fix.
+        var chip = h("button.lv-chip--btn" + cls, { type: "button", title: "Vis advarslene under Kamper" }, icon("alert", 12), s.text);
+        chip.addEventListener("click", function () {
+          app.selectTab("kamper");
+          requestAnimationFrame(function () { emit("show-warnings"); });
+        });
+        dom.stats.appendChild(chip);
+        return;
+      }
+      dom.stats.appendChild(h("span" + cls, null, s.kind === "live" ? h("span.lv-chip__pulse") : null, s.text));
     });
     var tpl = LT.byId(state.design.template);
     dom.tplName.textContent = tpl ? tpl.name : "Egen kode";

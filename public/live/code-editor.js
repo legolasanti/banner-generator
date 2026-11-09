@@ -32,10 +32,53 @@
     [".is-live ", "Mens kampen pågår"],
   ];
 
-  function codeArea(value, onInput) {
+  // Every key the runtime fills in (live.js contextFor), for the check that
+  // a typo like {{kampp}} would render as nothing.
+  var KNOWN_KEYS = (function () {
+    var keys = { id: true, nr: true, kort: true, lenke: true };
+    LT.PLACEHOLDERS.forEach(function (p) { keys[p.key] = true; });
+    LT.SECTIONS.forEach(function (sec) { keys[sec.key] = true; });
+    return keys;
+  })();
+  var TOKEN = /^\{\{\s*([#^/]?)\s*([\wæøåÆØÅ-]+)\s*\}\}/;
+
+  /**
+   * What lintHtml does not see: a {{ without its }} (or the reverse) and
+   * placeholders the runtime does not know.
+   */
+  function lintTokens(html) {
+    var src = String(html || "");
+    var problems = [];
+    var unknown = {};
+    var i = 0;
+    while ((i = src.indexOf("{{", i)) !== -1) {
+      var m = TOKEN.exec(src.slice(i));
+      if (!m) {
+        problems.push("«" + src.slice(i, i + 14).split("\n")[0] + "…» mangler }} – plassholderen blir stående som tekst.");
+        i += 2;
+        continue;
+      }
+      if (!KNOWN_KEYS[m[2].toLowerCase()]) unknown[m[2]] = true;
+      i += m[0].length;
+    }
+    var strays = src.replace(/\{\{[^{}]*\}\}/g, "").split("}}").length - 1;
+    if (strays) problems.push(strays === 1 ? "Én }} står uten {{ foran." : strays + " }} står uten {{ foran.");
+    Object.keys(unknown).forEach(function (k) {
+      problems.push("{{" + k + "}} er ingen plassholder og blir tom. Se «Sett inn» for dem som finnes.");
+    });
+    return problems;
+  }
+
+  /**
+   * The code area. Tab indents, as in a code editor — and Esc lets go of
+   * it, so the next Tab (or Shift+Tab) moves on to the next control instead
+   * of trapping the keyboard here. Focus coming back turns indenting on again.
+   */
+  function codeArea(value, onInput, label) {
     var gutter = h("pre.lv-code__gutter", { "aria-hidden": "true" });
-    var ta = h("textarea.lv-code__ta", { spellcheck: "false", autocomplete: "off", autocapitalize: "off", wrap: "off" });
+    var ta = h("textarea.lv-code__ta", { spellcheck: "false", autocomplete: "off", autocapitalize: "off", wrap: "off", "aria-label": label, "aria-describedby": "lv-code-keys" });
     ta.value = value;
+    var tabIndents = true;
     function lines() {
       var n = ta.value.split("\n").length;
       var out = "";
@@ -48,18 +91,43 @@
     });
     ta.addEventListener("scroll", function () { gutter.scrollTop = ta.scrollTop; });
     ta.addEventListener("keydown", function (e) {
-      if (e.key !== "Tab") return;
+      if (e.key !== "Tab" || !tabIndents || e.metaKey || e.ctrlKey || e.altKey) return;
       e.preventDefault();
-      insert(ta, "  ");
+      if (e.shiftKey) outdent(ta);
+      else insert(ta, "  ");
     });
+    ta.addEventListener("focus", function () { setTabIndents(true); });
+    ta.addEventListener("mousedown", function () { setTabIndents(true); });
     lines();
     var wrap = h("div.lv-code", null, gutter, ta);
+    function setTabIndents(on) {
+      tabIndents = on;
+      wrap.classList.toggle("is-tab-free", !on);
+      if (wrap.onTabMode) wrap.onTabMode(on);
+    }
+    /** Esc in the code: true when it let go of Tab (the modal stays open). */
+    wrap.releaseTab = function () {
+      if (!tabIndents) return false;
+      setTabIndents(false);
+      return true;
+    };
     wrap.textarea = ta;
     wrap.set = function (v) {
       ta.value = v;
       lines();
     };
     return wrap;
+  }
+
+  /** Shift+Tab: take up to two spaces off the start of the caret's line. */
+  function outdent(ta) {
+    var pos = ta.selectionStart;
+    var start = ta.value.lastIndexOf("\n", pos - 1) + 1;
+    var n = /^ {0,2}/.exec(ta.value.slice(start))[0].length;
+    if (!n) return;
+    ta.setRangeText("", start, start + n, "preserve");
+    ta.selectionStart = ta.selectionEnd = Math.max(start, pos - n);
+    ta.dispatchEvent(new Event("input"));
   }
 
   function insert(ta, text) {
@@ -88,8 +156,16 @@
     var timer = null;
 
     // ---- editor side ---------------------------------------------------------
-    var htmlArea = codeArea(draft.html, function (v) { draft.html = v; schedule(); });
-    var cssArea = codeArea(draft.css, function (v) { draft.css = v; schedule(); });
+    var htmlArea = codeArea(draft.html, function (v) { draft.html = v; schedule(); }, "HTML-kode");
+    var cssArea = codeArea(draft.css, function (v) { draft.css = v; schedule(); }, "CSS-kode");
+    // How to leave the code with the keyboard; says so again once Esc has let go of Tab.
+    var keysHint = h("span.lv-etabs__keys", { id: "lv-code-keys" });
+    function paintKeys(indenting) {
+      keysHint.textContent = indenting ? "Tab rykker inn · Esc, så Tab for å gå videre" : "Tab går nå videre · klikk i koden for å rykke inn igjen";
+      keysHint.classList.toggle("is-free", !indenting);
+    }
+    paintKeys(true);
+    htmlArea.onTabMode = cssArea.onTabMode = paintKeys;
     var htmlLint = h("span.lv-lint");
     var cssLint = h("span.lv-lint");
     var tabHtml = h("button.lv-etab", { type: "button" }, "HTML", htmlLint);
@@ -97,35 +173,40 @@
     var chips = h("div.lv-snips");
     var lintLine = h("div.lv-lintline");
 
+    /** One labelled row of snippet chips. */
+    function chipGroup(label, buttons) {
+      return h("div.lv-snips__group", { role: "group", "aria-label": "Sett inn " + label.toLowerCase() }, h("span.lv-snips__lab", null, label), h("div.lv-snips__chips", null, buttons));
+    }
+
+    // Every chip shows, grouped by what it inserts: nothing hides in a scroll.
     function paintChips() {
       chips.innerHTML = "";
-      chips.appendChild(h("span.lv-snips__lab", null, "Sett inn"));
       if (tab === "html") {
-        LT.PLACEHOLDERS.forEach(function (p) {
+        chips.appendChild(chipGroup("Data", LT.PLACEHOLDERS.map(function (p) {
           var b = h("button.lv-snip" + (p.html ? ".is-html" : ""), { type: "button", title: p.label + " – f.eks. «" + p.example + "»" + (p.note ? ". " + p.note : "") }, "{{" + p.key + "}}");
           b.addEventListener("click", function () { insert(htmlArea.textarea, "{{" + p.key + "}}"); });
-          chips.appendChild(b);
-        });
-        LT.SECTIONS.forEach(function (s) {
+          return b;
+        })));
+        chips.appendChild(chipGroup("Blokker", LT.SECTIONS.map(function (s) {
           var b = h("button.lv-snip.is-section", { type: "button", title: s.hint }, "{{#" + s.key + "}}");
           b.addEventListener("click", function () {
             var ta = htmlArea.textarea;
             var sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
             insert(ta, "{{#" + s.key + "}}" + sel + "{{/" + s.key + "}}");
           });
-          chips.appendChild(b);
-        });
-        LT.ENTRANCES.forEach(function (e) {
+          return b;
+        })));
+        chips.appendChild(chipGroup("Animasjon", LT.ENTRANCES.map(function (e) {
           var b = h("button.lv-snip.is-motion", { type: "button", title: "Inngangsanimasjon. Legg style=\"--i:2\" til for å forsinke." }, 'data-inn="' + e + '"');
           b.addEventListener("click", function () { insert(htmlArea.textarea, ' data-inn="' + e + '" style="--i:1"'); });
-          chips.appendChild(b);
-        });
+          return b;
+        })));
       } else {
-        CSS_SNIPPETS.forEach(function (s) {
+        chips.appendChild(chipGroup("CSS", CSS_SNIPPETS.map(function (s) {
           var b = h("button.lv-snip", { type: "button", title: s[1] }, s[0].trim());
           b.addEventListener("click", function () { insert(cssArea.textarea, s[0]); });
-          chips.appendChild(b);
-        });
+          return b;
+        })));
       }
     }
 
@@ -144,12 +225,13 @@
     function lint() {
       var hl = LT.lintHtml(draft.html);
       var cl = LT.lintCss(draft.css);
-      var problems = hl.problems.slice();
+      var tokens = lintTokens(draft.html);
+      var problems = hl.problems.concat(tokens);
       if (hl.removed) problems.push("Noe i HTML-en er fjernet: skript, iframes, skjemaer, on…-attributter og lenker kan ikke ligge i en annonse.");
       if (hl.tooLong) problems.push("HTML-en er lengre enn " + LT.MAX_HTML + " tegn; resten tas ikke med.");
       if (cl.dropped) problems.push(cl.dropped + (cl.dropped === 1 ? " CSS-regel" : " CSS-regler") + " rører Annonse/18+-merkingen og brukes ikke. Den tegnes alltid av annonsen selv.");
       if (!cl.balanced) problems.push("CSS-en har ulikt antall { og }.");
-      htmlLint.className = "lv-lint" + (hl.problems.length || hl.removed ? " is-warn" : " is-ok");
+      htmlLint.className = "lv-lint" + (hl.problems.length || tokens.length || hl.removed ? " is-warn" : " is-ok");
       cssLint.className = "lv-lint" + (cl.dropped || !cl.balanced ? " is-warn" : " is-ok");
       lintLine.innerHTML = "";
       if (problems.length) lintLine.appendChild(form.note("warn", h("ul.lv-warnlist", null, problems.map(function (p) { return h("li", null, p); }))));
@@ -292,7 +374,7 @@
           h(
             "div.lv-editor__left",
             null,
-            h("div.lv-etabs", null, tabHtml, tabCss),
+            h("div.lv-etabs", null, tabHtml, tabCss, keysHint),
             htmlArea,
             cssArea,
             chips,
@@ -314,6 +396,9 @@
     function onKey(e) {
       if (e.key === "Escape") {
         e.preventDefault();
+        // The first Esc in the code lets go of Tab; the next one closes.
+        var area = e.target === htmlArea.textarea ? htmlArea : e.target === cssArea.textarea ? cssArea : null;
+        if (area && area.releaseTab()) return;
         close(false);
       } else if ((e.metaKey || e.ctrlKey) && e.key === "s") {
         e.preventDefault();

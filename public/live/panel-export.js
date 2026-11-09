@@ -167,7 +167,7 @@
           "header.lv-result__head",
           null,
           h("span.lv-result__badge", null, icon("check", 16)),
-          h("div", null, h("h3", null, "Pakkene er klare"), h("p", null, [live.rows + " kamper", live.today + " i dag", live.bundled + " bilder pakket inn", "live-oppdatering " + (live.liveRefresh ? "på" : "av")].join(" · ")))
+          h("div", null, h("h3", { tabindex: "-1" }, "Pakkene er klare"), h("p", null, [live.rows + " kamper", live.today + " i dag", live.bundled + " bilder pakket inn", "live-oppdatering " + (live.liveRefresh ? "på" : "av")].join(" · ")))
         ),
         files,
         h(
@@ -188,6 +188,21 @@
       a.click();
       a.remove();
     }
+  }
+
+  /**
+   * The tab opens at the top (Pakken, Klikk …); the result is at the bottom.
+   * Bring it into view and put focus on its heading, so the next Tab reaches
+   * the download links.
+   */
+  function showResult() {
+    var card = panelDom.result && panelDom.result.querySelector(".lv-result");
+    if (!card) return;
+    requestAnimationFrame(function () {
+      card.scrollIntoView({ block: "start", behavior: "smooth" });
+      var heading = card.querySelector("h3");
+      if (heading) heading.focus({ preventScroll: true });
+    });
   }
 
   // ---- run ------------------------------------------------------------------------
@@ -242,8 +257,9 @@
         state.lastResult = data;
         app.selectTab("eksport");
         renderResult(app, data, true);
+        showResult();
         window.dispatchEvent(new CustomEvent("live:exported", { detail: data }));
-        app.toast("HTML5-pakkene er klare", "ok");
+        app.toast("Pakkene er lastet ned (ZIP) – de ligger også i Historikk", "ok");
       })
       .catch(function (err) { app.toast(err.message, "err"); })
       .then(function () { setBusy(app, false); });

@@ -54,6 +54,9 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
 .bk-source__desc { margin: 0; font-size: var(--text-sm); }
 .bk-source__body { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
 .bk-source__body .bk-hint { margin: 0; }
+/* The link's problem, under the field, with the field marked. */
+.bk-input[aria-invalid="true"] { border-color: var(--color-danger); }
+.bk-field-error { margin: 0; font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--color-danger-text); }
 .bk-source__foot { display: flex; align-items: flex-end; }
 .bk-btn-load .fetch-spinner { display: none; }
 .bk-btn-load.is-loading .fetch-spinner { display: inline-block; }
@@ -125,8 +128,9 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
   display: flex; flex-direction: column; gap: var(--space-3);
 }
 .bk-toolbar__row { display: flex; align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; }
-.bk-toolbar__row--head { align-items: flex-start; }
-.bk-toolbar__intro { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+/* The intro shrinks (its text wraps); the settings button never drops to a line of its own. */
+.bk-toolbar__row--head { align-items: flex-start; flex-wrap: nowrap; }
+.bk-toolbar__intro { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; flex: 0 1 auto; }
 .bk-toolbar__intro .bk-hint { margin: 0; font-size: var(--text-sm); }
 .bk-srcline { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; min-width: 0; font-size: var(--text-md); }
 .bk-srcline__what { font-size: var(--text-lg); font-weight: var(--weight-heavy); letter-spacing: var(--tracking-tight); }
@@ -134,11 +138,26 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
 .bk-sep { flex: none; width: 1px; height: var(--space-6); background: var(--color-border-strong); }
 .bk-ctl { display: flex; align-items: center; gap: var(--space-2); }
 .bk-ctl--grow { flex: 1 1 260px; }
-.bk-ctlgroup { display: flex; align-items: center; gap: var(--space-2) var(--space-4); }
 .bk-ctl__label {
   font-size: var(--text-xs); font-weight: var(--weight-heavy); letter-spacing: var(--tracking-overline);
   text-transform: uppercase; color: var(--color-text-tertiary); white-space: nowrap;
 }
+
+/* «Innstillinger»: the run-wide settings in a popover under their button. */
+.bk-pop { position: relative; flex: none; }
+.bk-pop__btn { gap: var(--space-1-5); }
+.bk-pop__btn[aria-expanded="true"] { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary-strong); }
+.bk-pop__btn[aria-expanded="true"] .bk-ico:last-child { transform: rotate(180deg); }
+.bk-pop__now { font-weight: var(--weight-regular); color: var(--color-text-tertiary); }
+.bk-pop__now::before { content: "·"; margin-right: var(--space-1-5); }
+.bk-pop__panel {
+  position: absolute; top: calc(100% + var(--space-1-5)); right: 0; width: 300px;
+  padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3);
+}
+.bk-pop__check { align-items: flex-start; }
+.bk-pop__check > span { display: flex; flex-direction: column; gap: var(--space-0-5); }
+.bk-pop__check b { font-size: var(--text-md); font-weight: var(--weight-bold); color: var(--color-text); }
+.bk-pop__check small { font-size: var(--text-xs); line-height: var(--leading-snug); color: var(--color-text-tertiary); }
 
 /* Format chips: the size in mono; the chip's fill is the state (.chip's
    :has(input:checked)), the checkbox stays in place for keyboard and screen
@@ -301,6 +320,9 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
   animation: spin 0.8s linear infinite;
 }
 .bk-thumb__label { display: flex; align-items: center; gap: var(--space-1-5); font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-tertiary); white-space: nowrap; }
+/* Narrow rows: size over percentage, so the frames keep their room (grid.js applyScale). */
+.bk-list.is-tight .bk-thumb__label { flex-direction: column; align-items: flex-start; gap: var(--space-0-5); }
+.bk-pill .bk-ico { margin-left: calc(-1 * var(--space-0-5)); }
 
 /* -------------------------------- run bar -------------------------------- */
 .bk-runhost { flex: none; border-top: 1px solid var(--color-border); background: var(--color-surface); }
@@ -312,7 +334,7 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
    sits centred in a row of the same height, whatever its own height. */
 .bk-run__opts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); align-items: flex-start; min-width: 0; }
 .bk-run__opts .bk-ctl { display: grid; grid-template-rows: auto var(--control-h-md); align-items: center; justify-items: start; row-gap: var(--space-1); }
-.bk-run__opts .bk-ctl--grow { justify-items: stretch; }
+.bk-run__opts .bk-ctl--grow { justify-items: stretch; flex-basis: 220px; }
 .bk-name { width: 200px; }
 .bk-run__opts .bk-input { height: var(--control-h-sm); font-size: var(--text-md); }
 .bk-run__act { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1-5); }
@@ -320,6 +342,9 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
 .bk-run__summary:empty { display: none; }
 .bk-run__summary.is-bad { color: var(--color-danger-text); }
 .bk-go { width: auto; min-width: 260px; height: var(--control-h-lg); padding: 0 var(--space-6); }
+/* After a run, until something changes: the download is the primary action. */
+.bk-go.is-again:not(:disabled) { background: var(--color-surface); border-color: var(--color-border-strong); color: var(--color-text); text-shadow: none; box-shadow: var(--shadow-xs); }
+.bk-go.is-again:hover:not(:disabled) { background: var(--color-primary-soft); border-color: var(--color-primary); color: var(--color-primary-strong); box-shadow: var(--shadow-xs); }
 .bk-progress, .bk-result { grid-column: 1 / -1; }
 
 .bk-progress { display: flex; flex-direction: column; gap: var(--space-1-5); }
@@ -332,15 +357,21 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
 .bk-progress__row { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-sm); color: var(--color-text-secondary); }
 .bk-progress__text { flex: 1; }
 
+/* One line where it fits: what was made, its download, then the other
+   layouts; failures below, full width. */
 .bk-result {
-  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4);
   background: var(--color-success-soft); border: 1px solid var(--color-success-border); border-radius: var(--radius-lg);
 }
+.bk-result > * { flex: 1 1 100%; }
+.bk-result > .bk-result__top { flex: 1 1 420px; }
 .bk-result.is-bad { background: var(--color-danger-soft); border-color: var(--color-danger-border); }
 .bk-result__top { display: flex; align-items: center; gap: var(--space-3); }
 .bk-result__text { flex: 1; font-size: var(--text-md); font-weight: var(--weight-bold); color: var(--color-success-text); }
 .bk-result__text.is-bad { color: var(--color-danger-text); }
-.bk-result .result__alt { border-top-color: var(--color-success-border); padding-top: var(--space-2); }
+/* The shared alternative-download chips, in one row: the run bar stays low
+   so the list above keeps its height. */
+.bk-result > .result__alt { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-2); padding: 0 0 0 var(--space-4); border-top: 0; border-left: 1px dashed var(--color-success-border); }
 .bk-result .result__alt-label { color: var(--color-text-tertiary); font-size: var(--text-xs); }
 .bk-result .result__alt-link { font-size: var(--text-sm); }
 .bk-result__failbox {
@@ -404,7 +435,10 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
 
 .bk-ed__right { overflow-y: auto; padding: var(--space-4) var(--space-5) var(--space-6); background: var(--color-surface-subtle); }
 .bk-ed__righthint { margin: 0 0 var(--space-3); }
-.bk-ed__previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; grid-auto-flow: row dense; }
+/* Cards in a row are as tall as the tallest; the stage takes the slack, so
+   the note and the Auto/slider row line up at the bottom of each. */
+.bk-ed__previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: stretch; grid-auto-flow: row dense; }
+.bk-ed__pcard .pcard__stage { flex: 1 1 auto; }
 .bk-ed__previews .pcard--wide { grid-column: 1 / -1; }
 .bk-ed__pcard { background: var(--color-surface); }
 .bk-ed__pcard:hover { transform: none; box-shadow: var(--shadow-sm); }
@@ -414,7 +448,7 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
 .bk-ed__size input[type="range"] { flex: 1; }
 .bk-ed__size input[type="range"]:disabled { opacity: 0.35; }
 .bk-ed__size output { width: 44px; font-family: var(--font-mono); font-size: var(--text-sm); text-align: right; }
-.bk-ed__fitnote { width: 100%; margin: calc(-1 * var(--space-1)) 0 0; font-size: var(--text-xs); color: var(--color-text-tertiary); }
+.bk-ed__fitnote { width: 100%; margin: 0; font-size: var(--text-xs); line-height: var(--leading-snug); color: var(--color-text-tertiary); }
 .bk-ed__fitnote.is-bad { color: var(--color-danger-text); }
 .bk-issues--ed { margin-top: var(--space-1-5); }
 
@@ -451,10 +485,11 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
 .bk-rule__foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .bk-rule__max { font-size: var(--text-xs); color: var(--color-text-tertiary); }
 
-/* Below this the controls row wraps; a separator left at a line's end
-   would point at nothing. */
-@media (max-width: 1360px) {
-  .bk-toolbar__row--controls .bk-sep { display: none; }
+/* The run options in two even columns rather than one row with a field
+   wrapping alone under it. */
+@media (max-width: 1180px) {
+  .bk-run__opts { display: grid; grid-template-columns: repeat(2, max-content); }
+  .bk-run__opts .bk-ctl--grow .bk-input { width: 240px; }
 }
 @media (max-width: 900px) {
   .bk-card { grid-template-columns: minmax(0, 1fr); }
