@@ -43,13 +43,18 @@
   }
 
   /**
-   * Leaving a project with edits that are not on the server: put the old
-   * address back while asking (leave.js), and go on only if the user says so.
+   * Leaving a project with edits that are not on the server, or Innstillinger
+   * with changes that are not saved: put the old address back while asking,
+   * and go on only if the user says so.
    */
   function guarded(hash) {
-    if (confirmed || !inEditor(shown) || hash === shown || !NP.store.get() || !NP.store.hasUnsaved()) return false;
+    if (confirmed || hash === shown) return false;
+    var ask = null;
+    if (inEditor(shown) && NP.store.get() && NP.store.hasUnsaved()) ask = NP.leave.confirm;
+    else if (shown === "#/innstillinger" && NP.settingsView.isDirty()) ask = NP.settingsView.confirmLeave;
+    if (!ask) return false;
     history.replaceState(null, "", shown);
-    NP.leave.confirm().then(function (ok) {
+    ask().then(function (ok) {
       if (!ok) return;
       confirmed = true;
       location.hash = hash;
@@ -70,7 +75,9 @@
         shown = "#/p/" + m[1];
       }
       return NP.editor.open(m[1], main, topbar).then(function () {
-        if (m[2]) setTimeout(function () { NP.ai.open(); }, 300);
+        // A project just made for the AI wizard: closing the wizard before
+        // anything is made removes it again (ai.js).
+        if (m[2]) setTimeout(function () { NP.ai.open({ fresh: true }); }, 300);
       });
     }
     return NP.editor.close().then(function () {

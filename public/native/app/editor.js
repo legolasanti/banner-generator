@@ -78,6 +78,8 @@
       { iconOnly: true, label: "Skjermstørrelse" }
     );
     var status = h("span.nx-status");
+    // A toggle: the page as a reader with "reduce motion" switched on sees it.
+    // The label shows where the bar has room; aria-label and -pressed always.
     var motion = h("button.nx-btn.nx-btn--ghost.nx-motion", {
       type: "button",
       title: "Vis siden slik den ser ut med «redusert bevegelse» slått på",
@@ -88,7 +90,7 @@
         motion.setAttribute("aria-pressed", String(on));
         canvas.setReducedMotion(on);
       } },
-    }, ui.icon("pause", 15), h("span", null, "Redusert bevegelse"));
+    }, ui.icon("accessibility", 16), h("span", null, "Redusert bevegelse"));
 
     topbar.appendChild(
       h(
@@ -111,7 +113,7 @@
           ui.button("", { icon: "keyboard", kind: "ghost", title: "Hurtigtaster (?)", onClick: function () { NP.shortcuts.open(); } }),
           h("span.nx-sep", { "aria-hidden": "true" }),
           ui.button("Forhåndsvis", { icon: "eye", kind: "ghost", title: "Åpne siden i en ny fane", onClick: preview }),
-          ui.button("Del", { icon: "send", kind: "ghost", title: "Send til gjennomgang", onClick: function () { openPanel("review"); } }),
+          ui.button("Send til kunde", { icon: "send", kind: "ghost", title: "Send siden til annonsøren for kommentarer og godkjenning", onClick: openSend }),
           ui.button("Eksporter", { icon: "download", kind: "primary", title: "Eksporter eller publiser siden", onClick: function () { NP.publish.dialog(); } })
         )
       )
@@ -186,6 +188,17 @@
       panelBody.appendChild(panelNode);
     }
 
+    // "Send til kunde": open Gjennomgang and put focus on its send button.
+    function openSend() {
+      openPanel("review");
+      requestAnimationFrame(function () {
+        var send = panelBody.querySelector(".nx-review-send");
+        if (!send) return;
+        send.scrollIntoView({ block: "nearest" });
+        send.focus();
+      });
+    }
+
     function setBadge(nameKey, n) {
       badges[nameKey] = n;
       var b = rail.querySelector('[data-panel="' + nameKey + '"] .nx-badge');
@@ -241,6 +254,22 @@
     syncBar(NP.store.get());
     openPanel("sections");
 
+    // Kontroll's badge: the number of errors the check list finds, kept up
+    // to date a moment after each edit (the check renders the page).
+    var CHECK_DELAY_MS = 800;
+    var countChecks = ui.debounce(function () {
+      var st = NP.store.get();
+      if (!st) return;
+      var errors = NP.preflight.run(st.project, NP.settings || {}).filter(function (x) { return x.level === "error"; }).length;
+      setBadge("check", errors);
+      var btn = rail.querySelector('[data-panel="check"]');
+      if (btn) btn.setAttribute("aria-label", "Kontroll" + (errors ? " – " + errors + " feil" : ""));
+    }, CHECK_DELAY_MS);
+    var unsubChecks = NP.store.subscribe(function (state, change) {
+      if (change.kind !== "select" && change.kind !== "save") countChecks();
+    });
+    countChecks();
+
     // Count open comments for the badge.
     NP.api.comments(project.id).then(function (d) {
       setBadge("review", d.comments.filter(function (c) { return !c.parent && !c.resolved; }).length);
@@ -256,6 +285,8 @@
       destroy: function () {
         document.removeEventListener("keydown", onKey);
         unsub();
+        unsubChecks();
+        countChecks.cancel();
         canvas.destroy();
         props.destroy();
         if (panelNode && panelNode.destroy) panelNode.destroy();

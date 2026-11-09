@@ -33,9 +33,55 @@
     );
   }
 
+  // Open dialogs, innermost last. Only the top one answers Escape and keeps
+  // Tab inside itself; the ones under it wait until it is gone.
+  var modals = [];
+
+  var FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+  // Where focus lands first: an explicit [autofocus], else the first real
+  // field or button (never a hidden file input, which would leave focus behind).
+  var FIRST = "input:not([hidden]):not([type=file]):not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled])";
+
+  function visible(el) {
+    if (el.closest("[hidden]") || !el.getClientRects().length) return false;
+    // The content of a closed <details> still has boxes but cannot take focus.
+    var shut = el.closest("details:not([open])");
+    return !shut || !!el.closest("summary");
+  }
+
+  function focusables(root, selector) {
+    return Array.prototype.filter.call(root.querySelectorAll(selector || FOCUSABLE), visible);
+  }
+
+  function firstFocus(box) {
+    var auto = focusables(box, "[autofocus]")[0];
+    if (auto) return auto;
+    // Body and footer before the close button in the head.
+    var parts = box.querySelectorAll(".nx-modal__body, .nx-modal__foot");
+    for (var i = 0; i < parts.length; i++) {
+      var el = focusables(parts[i], FIRST)[0];
+      if (el) return el;
+    }
+    return box;
+  }
+
+  // Bubble phase on purpose: an open popover (WPE.util) takes Escape in the
+  // capture phase and stops it there, so it closes alone.
+  document.addEventListener("keydown", function (e) {
+    var top = modals[modals.length - 1];
+    if (!top) return;
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      top.close();
+    } else if (e.key === "Tab") {
+      top.trap(e);
+    }
+  });
+
   /**
    * A modal dialog. Returns { node, close }. Closes on Escape and on the
-   * backdrop; focus moves into it and back to where it was on close.
+   * backdrop; focus moves into it, Tab stays inside, and focus goes back to
+   * where it was on close. Dialogs stack: Escape closes the top one only.
    */
   function modal(opts) {
     var o = opts || {};
@@ -58,28 +104,58 @@
     document.body.appendChild(backdrop);
     requestAnimationFrame(function () {
       backdrop.classList.add("is-in");
-      var first = box.querySelector("[autofocus], input, textarea, select");
-      (first || box).focus();
+      if (!closed && !box.contains(document.activeElement)) firstFocus(box).focus();
     });
-    function onKey(e) {
-      if (e.key === "Escape" && !closed) {
-        e.stopPropagation();
-        close();
-      }
-    }
-    document.addEventListener("keydown", onKey, true);
     backdrop.addEventListener("pointerdown", function (e) {
       if (e.target === backdrop && !o.sticky) close();
     });
+
+    // Tab from the last control goes to the first and back; focus that has
+    // slipped out (e.g. onto the page behind) is brought back in.
+    function trap(e) {
+      var list = focusables(box);
+      if (!list.length) {
+        e.preventDefault();
+        box.focus();
+        return;
+      }
+      var first = list[0];
+      var last = list[list.length - 1];
+      var at = document.activeElement;
+      // A popover opened from the dialog lives outside it: leave it be.
+      if (at && at.closest && at.closest(".wp-pop")) return;
+      if (!box.contains(at) || at === box) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && at === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && at === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+
+    var entry = { close: function () { close(); }, trap: trap };
+    modals.push(entry);
+
     function close(result) {
       if (closed) return;
       closed = true;
-      document.removeEventListener("keydown", onKey, true);
+      var wasTop = modals[modals.length - 1] === entry;
+      modals.splice(modals.indexOf(entry), 1);
       backdrop.classList.remove("is-in");
       setTimeout(function () { backdrop.remove(); }, 180);
-      if (before && before.focus) before.focus();
+      // Back to the control that opened this dialog. If that is gone (a menu
+      // that closed), into the dialog below, so focus never drops to <body>.
+      if (wasTop) {
+        var under = modals[modals.length - 1];
+        if (before && before.isConnected && before !== document.body && before.focus) before.focus();
+        else if (under) under.focusIn();
+      }
       if (o.onClose) o.onClose(result);
     }
+    entry.focusIn = function () { firstFocus(box).focus(); };
     return { node: box, close: close };
   }
 

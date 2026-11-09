@@ -151,7 +151,7 @@
         h(
           "div.nx-row",
           null,
-          ui.button(rv ? "Send ny runde" : "Send til gjennomgang", { icon: "send", kind: "primary", onClick: function () { sendRound(draw); } }),
+          ui.button(rv ? "Send ny runde" : "Send til gjennomgang", { icon: "send", kind: "primary", cls: "nx-review-send", onClick: function () { sendRound(draw); } }),
           rv ? ui.button("Trekk tilbake lenken", { small: true, kind: "ghost", onClick: function () {
             ui.confirm("Trekke tilbake lenken?", "Den gamle lenken slutter å virke. Neste runde får en ny lenke.", "Trekk tilbake", true).then(function (ok) {
               if (!ok) return;

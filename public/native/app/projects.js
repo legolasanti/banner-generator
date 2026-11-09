@@ -15,14 +15,32 @@
   var D = window.NativeDoc;
   var T = window.NativeTemplates;
 
-  function newDialog() {
-    var name = h("input.nx-input", { type: "text", placeholder: "F.eks. Ford Puma – høstkampanje", maxlength: 120, autofocus: true });
-    var adv = h("input.nx-input", { type: "text", placeholder: "F.eks. Ford", maxlength: 80 });
+  /**
+   * "Ny Native Premium". opts.template preselects a built-in template (from
+   * Bibliotek); called as a click handler, opts is the event and is ignored.
+   */
+  function newDialog(opts) {
+    var preset = opts && typeof opts.template === "string" ? opts.template : "";
+    var name = h("input.nx-input", { type: "text", placeholder: "F.eks. Ford Puma – høstkampanje", maxlength: 120 });
+    var adv = h("input.nx-input", { type: "text", placeholder: "F.eks. Ford", maxlength: 80, autofocus: true, "aria-required": "true" });
+    // Annonsør is required: it names the project and fills the disclosure label.
+    var advErr = h("p.nx-err.nx-field__err", { id: "nx-new-adv-err", hidden: true }, "Skriv inn hvem annonsøren er.");
+    function checkAdv() {
+      var ok = !!adv.value.trim();
+      adv.setAttribute("aria-invalid", String(!ok));
+      if (ok) adv.removeAttribute("aria-describedby");
+      else adv.setAttribute("aria-describedby", advErr.id);
+      advErr.hidden = ok;
+      return ok;
+    }
+    adv.addEventListener("input", function () {
+      if (adv.getAttribute("aria-invalid") === "true") checkAdv();
+    });
     var url = h("input.nx-input", { type: "url", placeholder: "https://www.ford.no/" });
     var kitSel = h("select.nx-input.nx-select");
     kitSel.appendChild(h("option", { value: "" }, "Standard (ingen merkevare)"));
-    var start = "ai";
-    var template = "bil-premium";
+    var start = preset ? "template" : "ai";
+    var template = preset || "bil-premium";
     var tplBox = h("div");
     var kits = [];
 
@@ -34,6 +52,7 @@
       var k = kits.filter(function (x) { return x.id === kitSel.value; })[0];
       if (k && !adv.value) adv.value = k.advertiser.name || k.name;
       if (k && !url.value) url.value = k.advertiser.url || "";
+      if (adv.getAttribute("aria-invalid") === "true") checkAdv();
     });
 
     var demoOn = h("input", { type: "checkbox", checked: true });
@@ -79,14 +98,18 @@
     );
     var tplWrap = h(
       "div.nx-field",
-      { hidden: true },
+      { hidden: start !== "template" },
       h("div.nx-field__head", null, h("span.nx-field__label", null, "Mal"),
         h("label.nx-switch.nx-switch--sm", null, demoOn, h("span.nx-switch__track"), h("span", null, "Med demobilder"))),
       tplBox
     );
 
     var create = ui.button("Opprett", { kind: "primary", onClick: function () {
-      var n = name.value.trim() || (adv.value.trim() ? adv.value.trim() + " – Native Premium" : "Ny Native Premium");
+      if (!checkAdv()) {
+        adv.focus();
+        return;
+      }
+      var n = name.value.trim() || adv.value.trim() + " – Native Premium";
       create.disabled = true;
       NP.api.createProject({
         name: n,
@@ -115,7 +138,7 @@
         "div.nx-stack",
         null,
         h("div.nx-grid2", null,
-          h("label.nx-field", null, h("span.nx-field__label", null, "Annonsør"), adv),
+          h("label.nx-field", null, h("span.nx-field__label", null, "Annonsør", h("span.nx-req", { "aria-hidden": "true" }, "*")), adv, advErr),
           h("label.nx-field", null, h("span.nx-field__label", null, "Annonsørens nettside"), url)
         ),
         h("label.nx-field", null, h("span.nx-field__label", null, "Prosjektnavn"), name),
@@ -126,6 +149,57 @@
       ),
       actions: [ui.button("Avbryt", { kind: "ghost", onClick: function () { m.close(); } }), create],
     });
+    if (preset) {
+      m.node.classList.add("nx-modal--xl");
+      // Bring the preselected template into view.
+      setTimeout(function () {
+        var sel = m.node.querySelector(".nx-tplgal__card.is-sel");
+        if (sel) sel.scrollIntoView({ block: "center" });
+      }, 60);
+    }
+  }
+
+  /**
+   * The card's "⋮" menu, as a real menu: the first item gets focus, the arrow
+   * keys (and Home/End) move, Tab or Escape closes it and focus goes back to
+   * the button that opened it.
+   */
+  function cardMenu(trigger, items) {
+    if (trigger.getAttribute("aria-expanded") === "true") {
+      ui.closePopover();
+      return;
+    }
+    var buttons = items.map(function (it) {
+      return h("button" + (it.danger ? ".is-danger" : ""), { type: "button", role: "menuitem", tabindex: "-1", on: { click: function () {
+        ui.closePopover();
+        it.run();
+      } } }, ui.icon(it.icon, 15), " " + it.label);
+    });
+    var menu = h("div.nx-menu", { role: "menu", "aria-label": trigger.getAttribute("aria-label") }, buttons);
+    menu.addEventListener("keydown", function (e) {
+      var i = buttons.indexOf(document.activeElement);
+      var next = null;
+      if (e.key === "ArrowDown") next = buttons[(i + 1) % buttons.length];
+      else if (e.key === "ArrowUp") next = buttons[(i - 1 + buttons.length) % buttons.length];
+      else if (e.key === "Home") next = buttons[0];
+      else if (e.key === "End") next = buttons[buttons.length - 1];
+      else if (e.key === "Tab") {
+        e.preventDefault();
+        ui.closePopover();
+        return;
+      }
+      if (!next) return;
+      e.preventDefault();
+      next.focus();
+    });
+    trigger.setAttribute("aria-expanded", "true");
+    ui.popover(trigger, menu, { align: "right", onClose: function () {
+      trigger.setAttribute("aria-expanded", "false");
+      // The focused item has just been removed: focus back on the button.
+      var at = document.activeElement;
+      if ((!at || at === document.body || !at.isConnected) && trigger.isConnected) trigger.focus();
+    } });
+    buttons[0].focus();
   }
 
   function view(host) {
@@ -142,14 +216,8 @@
         ui.button("Ny Native Premium", { kind: "primary", icon: "plus", onClick: newDialog })
       )
     );
-    root.appendChild(
-      h(
-        "div.nx-page__tools",
-        null,
-        search,
-        ui.segmented([["all", "Alle"], ["draft", "Utkast"], ["review", "Til gjennomgang"], ["approved", "Godkjent"], ["published", "Publisert"]], filter, function (v) { filter = v; draw(); }, { small: true, label: "Vis status" })
-      )
-    );
+    var statusSeg = ui.segmented([["all", "Alle"], ["draft", "Utkast"], ["review", "Til gjennomgang"], ["approved", "Godkjent"], ["published", "Publisert"]], filter, function (v) { filter = v; draw(); }, { small: true, label: "Vis status" });
+    root.appendChild(h("div.nx-page__tools", null, search, statusSeg));
     root.appendChild(grid);
     host.appendChild(root);
     search.addEventListener("input", ui.debounce(draw, 120));
@@ -180,25 +248,22 @@
         : placeholder();
       var menuBtn = ui.button("", { icon: "ellipsis-vertical", kind: "ghost", small: true, title: "Flere valg for «" + p.name + "»", onClick: function (e) {
         e.stopPropagation();
-        ui.popover(e.currentTarget, h("div.nx-menu", null,
-          h("button", { type: "button", on: { click: function () { ui.closePopover(); location.hash = "#/p/" + p.id; } } }, ui.icon("pencil", 15), " Åpne"),
-          h("button", { type: "button", on: { click: function () {
-            ui.closePopover();
+        cardMenu(e.currentTarget, [
+          { icon: "pencil", label: "Åpne", run: function () { location.hash = "#/p/" + p.id; } },
+          { icon: "copy", label: "Lag kopi", run: function () {
             NP.api.duplicateProject(p.id).then(function () { ui.toast("Prosjektet er kopiert", "ok"); load(); }, function (err) { ui.toast(err.message, "err"); });
-          } } }, ui.icon("copy", 15), " Lag kopi"),
-          h("button", { type: "button", on: { click: function () {
-            ui.closePopover();
-            window.open(NP.api.previewUrl(p.id), "_blank", "noopener");
-          } } }, ui.icon("eye", 15), " Forhåndsvis"),
-          h("button.is-danger", { type: "button", on: { click: function () {
-            ui.closePopover();
+          } },
+          { icon: "eye", label: "Forhåndsvis", run: function () { window.open(NP.api.previewUrl(p.id), "_blank", "noopener"); } },
+          { icon: "trash", label: "Slett", danger: true, run: function () {
             ui.confirm("Slette «" + p.name + "»?", "Prosjektet flyttes til papirkurven på serveren (data/native/trash) og kan hentes tilbake av en administrator.", "Slett", true).then(function (ok) {
               if (!ok) return;
               NP.api.deleteProject(p.id).then(function () { ui.toast("Slettet", "ok"); load(); }, function (err) { ui.toast(err.message, "err"); });
             });
-          } } }, ui.icon("trash", 15), " Slett")
-        ), { align: "right" });
+          } },
+        ]);
       } });
+      menuBtn.setAttribute("aria-haspopup", "menu");
+      menuBtn.setAttribute("aria-expanded", "false");
       // The title link covers the whole card (::after); the menu sits outside
       // the link so opening it does not also open the project.
       return h(
@@ -230,7 +295,13 @@
         return;
       }
       if (!list.length) {
-        grid.appendChild(ui.empty("search", "Ingen treff", "Ingen prosjekter passer søket eller filteret. Prøv et annet ord eller «Alle»."));
+        grid.appendChild(ui.empty("search", "Ingen treff", "Ingen prosjekter passer søket og filteret.", ui.button("Nullstill søk og filter", { icon: "rotate-ccw", onClick: function () {
+          search.value = "";
+          filter = "all";
+          statusSeg.set("all");
+          draw();
+          search.focus();
+        } })));
         return;
       }
       list.forEach(function (p) { grid.appendChild(card(p)); });

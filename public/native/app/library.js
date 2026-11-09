@@ -81,6 +81,18 @@
       );
     }
 
+    // A built-in template can be looked at full size and started from here:
+    // both lead into "Ny Native Premium" with the template already chosen.
+    function templateActions(t) {
+      var tpl = window.NativeTemplates.find(t.id) || t;
+      function use() { NP.projects.newDialog({ template: tpl.id }); }
+      return h("span.nx-libitem__acts", null,
+        ui.button("", { small: true, kind: "ghost", icon: "eye", title: "Forhåndsvis «" + tpl.name + "»", onClick: function () {
+          NP.tplGallery.preview(tpl, true, use);
+        } }),
+        ui.button("Bruk malen", { small: true, onClick: use }));
+    }
+
     function load() {
       ui.clear(box);
       box.appendChild(h("div.nx-loading", null, ui.spinner(), " Henter biblioteket …"));
@@ -89,7 +101,7 @@
         var items = r.items || [];
         var g1 = h("div.nx-libgrid");
         r.templates.forEach(function (t) {
-          g1.appendChild(card({ name: t.name, desc: t.description, use: t.use, sections: t.sections }));
+          g1.appendChild(card({ name: t.name, desc: t.description, use: t.use, sections: t.sections, action: templateActions(t) }));
         });
         box.appendChild(h("section.nx-libsec", null, heading("Innebygde maler", r.templates.length, "Hele sider med ferdig design og eksempeltekst."), g1));
 

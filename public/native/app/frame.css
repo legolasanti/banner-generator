@@ -25,12 +25,16 @@ html.np-editor [contenteditable] { outline: 2px solid #22852a !important; outlin
 html.np-editor .np-ed-empty:empty::before { content: "Klikk to ganger for å skrive …"; opacity: 0.45; font-style: italic; }
 html.np-editor .np-ed-empty:empty { display: block; min-height: 1em; }
 
-/* section toolbar */
+/* section toolbar. The frame is drawn scaled down to fit the editor;
+   --nx-ui-scale (set by canvas.js, 1 / that scale) grows the editor's own
+   controls back, so they keep their size on screen at any zoom. */
 .nx-ftool {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: calc(10px * var(--nx-ui-scale, 1));
+  right: calc(10px * var(--nx-ui-scale, 1));
   z-index: 40;
+  transform: scale(var(--nx-ui-scale, 1));
+  transform-origin: top right;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -63,7 +67,7 @@ html.np-editor .np-ed-empty:empty { display: block; min-height: 1em; }
   position: absolute;
   left: 50%;
   bottom: -15px;
-  transform: translateX(-50%);
+  transform: translateX(-50%) scale(var(--nx-ui-scale, 1));
   z-index: 41;
   display: inline-flex;
   align-items: center;
@@ -84,9 +88,11 @@ html.np-editor .np-ed-empty:empty { display: block; min-height: 1em; }
 .nx-hidden-label {
   display: none;
   position: absolute;
-  top: 10px;
-  left: 10px;
+  top: calc(10px * var(--nx-ui-scale, 1));
+  left: calc(10px * var(--nx-ui-scale, 1));
   z-index: 35;
+  transform: scale(var(--nx-ui-scale, 1));
+  transform-origin: top left;
   background: #fff4c2;
   color: #3d3300;
   font: 700 12px/1 system-ui, sans-serif;

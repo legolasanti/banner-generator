@@ -310,8 +310,15 @@
   }
 
   // ---- select / toggle / number / color --------------------------------------------------
+  // A segmented control only when all labels fit side by side in the narrow
+  // panel (~290 px): at most three short labels; otherwise a dropdown, which
+  // never cuts a label.
+  var SEG_MAX_LABEL = 12;
+  var SEG_MAX_TOTAL = 24;
+
   function selectControl(f, value, onChange) {
-    if (f.options.length <= 3 && f.options.every(function (o) { return o[1].length < 14; })) {
+    var total = f.options.reduce(function (n, o) { return n + o[1].length; }, 0);
+    if (f.options.length <= 3 && total <= SEG_MAX_TOTAL && f.options.every(function (o) { return o[1].length <= SEG_MAX_LABEL; })) {
       return wrap(f, ui.segmented(f.options, value, function (v) { onChange(v); }, { label: f.label }));
     }
     var sel = h("select.nx-input.nx-select");

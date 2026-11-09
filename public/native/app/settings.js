@@ -26,7 +26,25 @@
       h("div.nx-setsec__fields", null, fields));
   }
 
+  // The settings form on screen: is anything changed and not saved?
+  var active = null;
+
+  function isDirty() {
+    return !!(active && active.dirty());
+  }
+
+  function confirmLeave() {
+    return ui.confirm("Forlate uten å lagre?", "Endringene i innstillingene er ikke lagret. Går du videre nå, mister du dem.", "Forlat uten å lagre", true);
+  }
+
+  window.addEventListener("beforeunload", function (e) {
+    if (location.hash !== "#/innstillinger" || !isDirty()) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
+
   function view(host) {
+    active = null;
     var root = h("div.page.nx-page.nx-page--settings");
     var body = h("div");
     root.appendChild(ui.pageHead("Innstillinger", "Det alle Native Premium-sider deler: merking, publisering, måling og AI-modeller.", null));
@@ -38,6 +56,29 @@
       var s = JSON.parse(JSON.stringify(res[0].settings));
       var status = res[1];
       ui.clear(body);
+      // Dirty = the form differs from what is on the server.
+      var savedJson = JSON.stringify(s);
+      var dirty = false;
+      var saveNote = h("p.nx-help", { "aria-live": "polite" });
+      var saveBtn = ui.button("Lagre innstillingene", { kind: "primary", icon: "save", disabled: true, onClick: function () {
+        saveBtn.disabled = true;
+        NP.api.saveSettings(s).then(function (r) {
+          NP.settings = r.settings;
+          savedJson = JSON.stringify(s);
+          refresh();
+          ui.toast("Innstillingene er lagret", "ok");
+        }, function (err) {
+          refresh();
+          ui.toast(err.message, "err");
+        });
+      } });
+      function refresh() {
+        dirty = JSON.stringify(s) !== savedJson;
+        saveBtn.disabled = !dirty;
+        saveNote.textContent = dirty ? "Ulagrede endringer – de brukes først når du har lagret." : "Alt er lagret.";
+        saveNote.classList.toggle("nx-settings__dirty", dirty);
+      }
+      active = { dirty: function () { return dirty; } };
 
       function input(key, opts) {
         var o = opts || {};
@@ -57,6 +98,7 @@
         function draw() {
           ui.clear(box);
           var id = s[key];
+          refresh();
           box.appendChild(id && s.assets[id] ? h("img", { src: ui.thumb(s.assets[id], id, 320), alt: "" }) : h("span.nx-muted", null, "Ingen – navnet vises som tekst"));
           var file = h("input", { type: "file", accept: "image/png,image/webp,image/jpeg", hidden: true });
           file.addEventListener("change", function () {
@@ -147,13 +189,12 @@
           } })
         ),
 
-        h("div.nx-settings__foot", null, h("p.nx-help", null, "Endringene brukes først når du har lagret."), ui.button("Lagre innstillingene", { kind: "primary", icon: "save", onClick: function () {
-          NP.api.saveSettings(s).then(function (r) {
-            NP.settings = r.settings;
-            ui.toast("Innstillingene er lagret", "ok");
-          }, function (err) { ui.toast(err.message, "err"); });
-        } }))
+        h("div.nx-settings__foot", null, saveNote, saveBtn)
       );
+      // Every field writes into `s` on input/change; compare after each.
+      form.addEventListener("input", refresh);
+      form.addEventListener("change", refresh);
+      refresh();
       body.appendChild(form);
     }, function (err) {
       ui.clear(body);
@@ -161,5 +202,5 @@
     });
   }
 
-  NP.settingsView = { view: view };
+  NP.settingsView = { view: view, isDirty: isDirty, confirmLeave: confirmLeave };
 })();

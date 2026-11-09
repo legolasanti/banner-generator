@@ -106,6 +106,21 @@ textarea.nx-code { font-family: var(--font-mono); font-size: var(--text-sm); }
 .nx-details { border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-2) var(--space-3); background: var(--color-surface); }
 .nx-details > summary { cursor: pointer; font-weight: var(--weight-bold); font-size: var(--text-md); color: var(--color-text-secondary); }
 .nx-details[open] > summary { margin-bottom: var(--space-3); }
+/* The check list in "Eksporter og publiser": one summary line with the
+   counts and a Vis/Skjul cue; the list unfolds under it. */
+.nx-checksum > summary { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h-sm); list-style: none; }
+.nx-checksum > summary::-webkit-details-marker { display: none; }
+.nx-checksum > summary > svg { flex: none; color: var(--color-text-tertiary); }
+.nx-checksum.is-error { border-color: var(--color-danger-border); }
+.nx-checksum.is-error > summary > svg { color: var(--color-danger); }
+.nx-checksum.is-warn > summary > svg { color: var(--color-warning); }
+.nx-checksum__text { flex: 1; min-width: 0; color: var(--color-text); }
+.nx-details__toggle { flex: none; font-weight: var(--weight-medium); color: var(--color-primary-strong); }
+.nx-checksum > summary:hover .nx-details__toggle { text-decoration: underline; }
+.nx-checksum__help { margin: 0 0 var(--space-3); }
+.nx-pubstatus:empty { display: none; }
+/* A footer button that sits on the left, away from the actions. */
+.nx-modal__foot > .nx-foot-start { margin-right: auto; }
 
 /* Notes: the same tinted boxes as .notice in ui.css. */
 .nx-note { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--color-border); background: var(--color-surface-subtle); color: var(--color-text-secondary); font-size: var(--text-sm); line-height: var(--leading-snug); }
@@ -149,7 +164,10 @@ textarea.nx-code { font-family: var(--font-mono); font-size: var(--text-sm); }
 .nx-modal-bg.is-in .nx-modal { transform: none; }
 .nx-modal--wide { width: min(860px, 100%); }
 .nx-modal--xl { width: min(1180px, 100%); }
-.nx-modal--full { width: min(1240px, 100%); height: calc(100vh - 2 * var(--space-6)); }
+.nx-modal--full { width: min(1240px, 100%); }
+/* The wizard and the template preview fill the screen; other full-width
+   dialogs (the media picker) are as tall as their content, up to the cap. */
+.nx-modal--full:has(.nx-wiz__wrap, .nx-tplprev) { height: calc(100vh - 2 * var(--space-6)); }
 /* Full-size dialogs keep the normal body padding; only the AI wizard, which
    draws its own stepper and footer edge to edge, opts out. */
 .nx-modal--full .nx-modal__body { padding: var(--space-5) var(--space-6); }
@@ -212,6 +230,7 @@ textarea.nx-code { font-family: var(--font-mono); font-size: var(--text-sm); }
 .nx-libitem__desc { font-size: var(--text-sm); line-height: var(--leading-normal); color: var(--color-text-secondary); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .nx-libitem__use { font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--color-text-tertiary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .nx-libitem__use strong { font-weight: var(--weight-bold); color: var(--color-text-secondary); }
+.nx-libitem__acts { flex: none; display: flex; align-items: center; gap: var(--space-1); }
 .nx-libitem__foot { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-4); border-top: 1px solid var(--color-border); background: var(--color-surface-subtle); }
 
 /* "N seksjoner" + icon strip (ui.sectionStrip). Long strips fade out. */
@@ -230,9 +249,6 @@ textarea.nx-code { font-family: var(--font-mono); font-size: var(--text-sm); }
 
 /* Settings: one card, a row per group (what it is for | fields), and a
    sticky footer bar with the save button that never covers a field. */
-/* A form page: narrower than the card grids, so fields stay a readable
-   length and the card has even margins on both sides. */
-.nx-page--settings { max-width: 1040px; }
 .nx-settings { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
 .nx-setsec { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); gap: var(--space-8); padding: var(--space-8); }
 .nx-setsec + .nx-setsec { border-top: 1px solid var(--color-border); }
@@ -242,6 +258,7 @@ textarea.nx-code { font-family: var(--font-mono); font-size: var(--text-sm); }
 .nx-setsec__fields > .nx-help { margin: 0; }
 .nx-settings__foot { position: sticky; bottom: 0; z-index: var(--z-sticky); display: flex; align-items: center; justify-content: flex-end; gap: var(--space-4); padding: var(--space-3) var(--space-8); background: var(--color-surface-subtle); border-top: 1px solid var(--color-border); border-radius: 0 0 var(--radius-xl) var(--radius-xl); box-shadow: 0 -8px 16px -12px rgba(18, 22, 10, 0.18); }
 .nx-settings__foot .nx-help { margin: 0 auto 0 0; }
+.nx-settings__foot .nx-help.nx-settings__dirty { color: var(--color-warning-text); font-weight: var(--weight-medium); }
 .nx-logo-pick { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-subtle); }
 .nx-logo-pick img { max-height: 44px; max-width: 170px; object-fit: contain; }
 
@@ -268,10 +285,16 @@ textarea.nx-code { font-family: var(--font-mono); font-size: var(--text-sm); }
 .nx-edbar .nx-seg { flex-wrap: nowrap; padding: 2px; }
 .nx-edbar .nx-seg__btn { width: 34px; padding: 0; }
 .nx-motion[aria-pressed="true"] { background: var(--color-primary-soft); color: var(--color-primary-strong); }
-/* Labels that give way on narrow screens stay readable to screen readers. */
-@media (max-width: 1500px) {
+/* Labels that give way on narrow screens stay readable to screen readers.
+   The project name has priority: the quiet labels (Redusert bevegelse,
+   Forhåndsvis, Send til kunde) go first, so the name fits at 1280–1440. */
+@media (max-width: 1760px) {
   .nx-motion > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .nx-motion { width: var(--control-h-md); padding: 0; }
+}
+@media (max-width: 1600px) {
+  .nx-edbar__right .nx-btn--ghost > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .nx-edbar__right .nx-btn--ghost { width: var(--control-h-md); padding: 0; }
 }
 
 /* ------------------------------ editor layout ----------------------------- */
@@ -491,7 +514,12 @@ textarea.nx-code { font-family: var(--font-mono); font-size: var(--text-sm); }
 .nx-fontweight { flex: 0 0 96px; width: 96px; }
 .nx-colors { display: flex; flex-direction: column; gap: var(--space-1-5); }
 .nx-colorrow { display: grid; grid-template-columns: var(--control-h-md) 1fr 96px; gap: var(--space-2); align-items: center; font-size: var(--text-md); font-weight: var(--weight-medium); }
-.nx-modal .nx-colors { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-6); }
+/* In a dialog the colours are one even row of tiles (name, swatch, code),
+   so no colour is left alone on a half-empty last row. */
+.nx-modal .nx-colors { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-2); }
+.nx-modal .nx-colorrow { grid-template-columns: minmax(0, 1fr); gap: var(--space-1-5); font-size: var(--text-sm); }
+.nx-modal .nx-colorrow__label { order: -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nx-modal .nx-colorrow > .nx-color, .nx-modal .nx-colorrow > .nx-hex { width: 100%; }
 .nx-fontsample { margin-top: var(--space-1); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--color-surface); border: 1px solid var(--color-border); font-size: 19px; line-height: 1.3; color: var(--color-text); }
 .nx-kitbar { padding: var(--space-3); border-radius: var(--radius-lg); background: var(--color-surface); border: 1px solid var(--color-border); }
 .nx-kitbar .nx-row { flex-direction: column; align-items: stretch; }
@@ -731,7 +759,9 @@ pre.nx-code { max-height: 60vh; overflow: auto; margin: 0; padding: var(--space-
   .nx-panel { display: none; }
   .nx-right { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--color-border); }
   .nx-grid2 { grid-template-columns: 1fr; }
-  .nx-modal .nx-colors { grid-template-columns: 1fr; }
+  .nx-modal .nx-colors { grid-auto-flow: row; grid-template-columns: 1fr; }
+  .nx-modal .nx-colorrow { grid-template-columns: var(--control-h-md) 1fr 96px; font-size: var(--text-md); }
+  .nx-modal .nx-colorrow__label { order: 0; }
   .nx-setsec { padding: var(--space-5); }
   .nx-settings__foot { padding: var(--space-3) var(--space-5); }
 }

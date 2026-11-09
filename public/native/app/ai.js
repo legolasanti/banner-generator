@@ -74,9 +74,12 @@
       var tiers = st.tiers || [];
       var value = current || (st.models && st.models.defaultTier) || "standard";
       if (!current) onChange(value, true);
+      // Plain words on screen ("Best tekst for pengene. ≈ 3 kr per side.",
+      // the tier name is on the picker); the model id only in the tooltip.
       function describe(v) {
         var t = tiers.filter(function (x) { return x.id === v; })[0];
-        help.textContent = t ? t.help + " Modell: " + t.model : "";
+        help.textContent = t ? t.help : "";
+        help.title = t && t.model ? "Modell: " + t.model : "";
       }
       if (o.compact) {
         // Narrow panels: a dropdown, with the explanation as its tooltip.
@@ -84,11 +87,11 @@
         tiers.forEach(function (t) { sel.appendChild(h("option", { value: t.id, selected: t.id === value }, "Kvalitet: " + t.label)); });
         sel.addEventListener("change", function () {
           describe(sel.value);
-          sel.title = help.textContent;
+          sel.title = help.textContent + (help.title ? " (" + help.title + ")" : "");
           onChange(sel.value, false);
         });
         describe(value);
-        sel.title = help.textContent;
+        sel.title = help.textContent + (help.title ? " (" + help.title + ")" : "");
         box.appendChild(sel);
         return;
       }
@@ -136,7 +139,13 @@
   // =====================================================================
   // The wizard
   // =====================================================================
-  function open() {
+  /**
+   * opts.fresh: the project was made a moment ago just for this wizard. If
+   * the wizard is closed before anything is in it, the empty project goes
+   * again (to the server's trash), so no blank "Ny Native Premium" is left.
+   */
+  function open(opts) {
+    var fresh = !!(opts && opts.fresh);
     if (!NP.aiConfigured) return notConfigured();
     var p = project();
     var saved = p.ai || {};
@@ -161,7 +170,26 @@
     var body = h("div.nx-wiz");
     var foot = h("div.nx-wiz__foot");
     var stepper = h("ol.nx-wiz__steps");
-    var m = ui.modal({ title: "Lag siden med AI", full: true, sticky: true, body: h("div.nx-wiz__wrap", null, stepper, body, foot) });
+    var m = ui.modal({ title: "Lag siden med AI", full: true, sticky: true, body: h("div.nx-wiz__wrap", null, stepper, body, foot), onClose: function () {
+      if (fresh) dropIfEmpty();
+    } });
+
+    function dropIfEmpty() {
+      var p = project();
+      if (!p) return;
+      var hasSections = p.pages.some(function (pg) { return pg.sections.length > 0; });
+      if (hasSections || st.busy || st.brief.trim() || st.sources.length || st.analysis || st.outline) return;
+      var id = p.id;
+      // Save first, so no autosave lands after the delete.
+      NP.store.save().catch(function () {}).then(function () {
+        return NP.api.deleteProject(id);
+      }).then(function () {
+        ui.toast("Ingenting ble laget, så det tomme prosjektet er fjernet", "ok");
+        location.hash = "#/";
+      }, function (err) {
+        ui.toast(err.message, "err");
+      });
+    }
 
     function persist() {
       saveAi({

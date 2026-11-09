@@ -133,6 +133,7 @@
       frame.onload = function () {
         win = frame.contentWindow;
         docu = frame.contentDocument;
+        applyUiScale();
         bind();
         rendered = {};
         c.page.sections.forEach(function (s) { rendered[s.id] = s; });
@@ -509,6 +510,16 @@
       frame.style.transform = scale < 1 ? "scale(" + scale + ")" : "";
       stage.dataset.device = dev.id;
       stage.classList.toggle("is-scaled", scale < 1);
+      uiScale = 1 / scale;
+      applyUiScale();
+    }
+
+    // The section toolbar and its buttons live inside the scaled-down frame;
+    // frame.css scales them back up by this factor so they stay full size on
+    // screen at any zoom.
+    var uiScale = 1;
+    function applyUiScale() {
+      if (docu && docu.documentElement) docu.documentElement.style.setProperty("--nx-ui-scale", uiScale.toFixed(4));
     }
 
     var ro = new ResizeObserver(function () { fit(); });
