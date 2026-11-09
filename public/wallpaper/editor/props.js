@@ -116,15 +116,17 @@
       var locked = function () { var e = first(); return !e || e.locked; };
       // A line's box is taller than its stroke (to be easy to grab): its
       // height is shown, not editable; the thickness is under «Linje».
+      // Why H can't be edited sits right under H, not beside the rotation.
+      var hHint = el.type === "text" ? "Høyden følger teksten" : el.type === "line" ? "Tykkelse: se Linje" : "";
       content.push(h("div.wp-grid2", null,
         numF("X", "x", { disabled: locked, aria: "X-posisjon" }), numF("Y", "y", { disabled: locked, aria: "Y-posisjon" }),
         numF("B", "w", { min: 1, disabled: locked, aria: "Bredde" }),
         el.type === "line" ? numF("H", "h", { min: 4, disabled: function () { return true; }, aria: "Høyde (fast for linjer)" }) :
-          numF("H", "h", { min: 1, disabled: function () { var e = first(); return !e || e.locked || e.type === "text"; }, aria: "Høyde" })
+          numF("H", "h", { min: 1, disabled: function () { var e = first(); return !e || e.locked || e.type === "text"; }, aria: "Høyde" }),
+        hHint ? h("div.wp-hint-sm.wp-hint-sm--under", null, hHint) : null
       ));
       content.push(h("div.wp-grid2", null,
-        numF("↻", "rot", { min: -360, max: 360, suffix: "°", disabled: locked, aria: "Rotasjon i grader" }),
-        h("div.wp-hint-sm", null, el.type === "text" ? "Høyden følger teksten" : el.type === "line" ? "Tykkelse: se Linje" : "")
+        numF("↻", "rot", { min: -360, max: 360, suffix: "°", disabled: locked, aria: "Rotasjon i grader" })
       ));
       var tgt = C.seg({
         wide: true,

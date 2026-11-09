@@ -37,6 +37,7 @@
   var dom = {};
   var pending = null;
   var lastResults = null;
+  var release = null; // returns focus to the opener when the dialog closes
 
   function load() {
     try {
@@ -214,6 +215,7 @@
     function close() {
       node.remove();
       document.removeEventListener("keydown", onEsc, true);
+      release();
     }
     function onEsc(e) {
       if (e.key === "Escape") { e.stopPropagation(); close(); }
@@ -221,6 +223,7 @@
     document.addEventListener("keydown", onEsc, true);
     document.body.appendChild(node);
     apply();
+    var release = util.holdFocus(node);
   }
 
   // ---- download --------------------------------------------------------------------
@@ -353,7 +356,7 @@
     dom.download = h("button.wp-btn.wp-btn--primary.wp-dl", { type: "button", on: { click: download } },
       h("span.spinner"), util.icon("download", 16), h("span.wp-dl__label", null, "Last ned"));
 
-    var card = h("div.wp-modal__card.wp-ex", { role: "dialog", "aria-modal": "true", "aria-label": "Eksporter wallpaper" },
+    var card = dom.card = h("div.wp-modal__card.wp-ex", { role: "dialog", "aria-modal": "true", "aria-label": "Eksporter wallpaper" },
       h("header.wp-modal__head", null, h("h2", null, "Eksporter wallpaper"),
         h("button.wp-btn.wp-btn--icon", { type: "button", title: "Lukk", "aria-label": "Lukk", on: { click: close } }, util.icon("x", 18))),
       h("div.wp-ex__grid", null,
@@ -377,10 +380,13 @@
     });
   }
 
-  function open() {
+  /** `opener` gets focus back on close (defaults to whatever had focus). */
+  function open(opener) {
     if (!dom.modal) build();
+    if (!dom.modal.hidden) return;
     if (store.state.view.editing && document.activeElement) document.activeElement.blur();
     dom.modal.hidden = false;
+    release = util.holdFocus(dom.card, { opener: opener });
     util.clear(dom.preflight);
     dom.preflight.appendChild(WPE.preflight.list(WPE.preflight.check(store.state.doc)));
     syncControls();
@@ -389,10 +395,12 @@
   }
 
   function close() {
-    if (!dom.modal) return;
+    if (!dom.modal || dom.modal.hidden) return;
     dom.modal.hidden = true;
     if (pending) pending.abort();
     pending = null;
+    if (release) release();
+    release = null;
   }
 
   WPE.exporter = { open: open, close: close, last: function () { return lastResults; } };

@@ -379,7 +379,10 @@
     activate(found ? found.board : canvas.boardAtView(canvas.toView(e.clientX, e.clientY)));
     var hit = found ? found.el : null;
     var start = canvas.toBoard(e.clientX, e.clientY);
-    st.focus({ preventScroll: true });
+    // Pointer focus keeps the keys working on the canvas without the
+    // keyboard focus ring; Tab back onto the canvas shows it again.
+    st.classList.add("is-pointer-focus");
+    st.focus({ preventScroll: true, focusVisible: false });
     if (hit) {
       var sel = store.state.view.sel;
       if (e.shiftKey) {
@@ -459,6 +462,7 @@
   function mount() {
     var st = stage();
     st.tabIndex = 0;
+    st.addEventListener("blur", function () { st.classList.remove("is-pointer-focus"); });
     st.addEventListener("pointerdown", onPointerDown);
     st.addEventListener("pointermove", onPointerMove);
     st.addEventListener("pointerup", onPointerUp);

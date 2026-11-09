@@ -24,6 +24,7 @@
   var HEADER_H = 64;
   var width = 1440;
   var dom = {};
+  var release = null; // returns focus to the opener when the dialog closes
 
   var NAV = ["Nyheter", "Innenriks", "Utenriks", "Økonomi", "Sport", "Kultur", "Helse", "Bolig", "Reise", "Mat"];
   var LEAD = { kicker: "Siste nytt", title: "Strømprisen faller i hele landet før helgen", lede: "Milde vinder og fulle magasiner gir de laveste prisene siden i fjor sommer." };
@@ -119,7 +120,7 @@
       return h("button.wp-seg__b", { type: "button", dataset: { w: String(w) }, on: { click: function () { width = w; render(); } } }, w + " px");
     });
     dom.stage = h("div.wp-prev__stage");
-    var card = h("div.wp-modal__card.wp-prev", { role: "dialog", "aria-modal": "true", "aria-label": "Forhåndsvisning på nettsiden" },
+    var card = dom.card = h("div.wp-modal__card.wp-prev", { role: "dialog", "aria-modal": "true", "aria-label": "Forhåndsvisning på nettsiden" },
       h("header.wp-modal__head", null, h("h2", null, "Forhåndsvis på nettsiden"),
         h("div.wp-seg", { role: "group", "aria-label": "Skjermbredde" }, dom.buttons),
         h("button.wp-btn.wp-btn--icon", { type: "button", title: "Lukk", "aria-label": "Lukk", on: { click: close } }, util.icon("x", 18))),
@@ -136,13 +137,19 @@
     });
   }
 
-  function open() {
+  /** `opener` gets focus back on close (defaults to whatever had focus). */
+  function open(opener) {
     if (!dom.modal) build();
+    if (!dom.modal.hidden) return;
     dom.modal.hidden = false;
+    release = util.holdFocus(dom.card, { opener: opener });
     requestAnimationFrame(render);
   }
   function close() {
-    if (dom.modal) dom.modal.hidden = true;
+    if (!dom.modal || dom.modal.hidden) return;
+    dom.modal.hidden = true;
+    if (release) release();
+    release = null;
   }
 
   WPE.preview = { open: open, close: close };

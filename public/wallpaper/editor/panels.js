@@ -117,6 +117,9 @@
     ["semicircle", "Halvsirkel", { w: 280, h: 140 }],
     ["ring", "Ring", { w: 220, h: 220, inner: 0.62 }],
     ["ellipse", "Sirkelramme", { w: 220, h: 220, fill: null, border: { width: 6, color: "#111111", style: "dashed" } }],
+    // 28 presets = seven full rows of four in the drawer.
+    ["rect", "Pille", { w: 320, h: 120, radius: 999 }],
+    ["star", "Stjerne med åtte tagger", { w: 220, h: 220, points: 8, inner: 0.6 }],
   ];
 
   // Ready-made stickers: badges with the text already in them.
@@ -203,23 +206,84 @@
     "house", "shield-check", "thumbs-up", "info", "play", "circle-play", "bell", "leaf", "trees", "mountain",
   ];
 
+  // The icon names and tags are English. Common Norwegian search words point
+  // at the icons they mean; English search keeps working as before.
+  var NO_ICONS = {
+    bil: "car car-front car-taxi-front", elbil: "car plug-zap", taxi: "car-taxi-front", buss: "bus", tog: "train-front", fly: "plane",
+    båt: "ship sailboat", skip: "ship", sykkel: "bike", lastebil: "truck", frakt: "truck package", levering: "truck package",
+    drivstoff: "fuel", lading: "plug-zap battery-charging", parkering: "square-parking",
+    reise: "plane luggage map", ferie: "tree-palm sun luggage", hotell: "hotel bed", strand: "tree-palm umbrella", fjell: "mountain",
+    kart: "map", sted: "map-pin", kompass: "compass", verden: "globe earth",
+    hus: "house", hjem: "house", bolig: "house building", leilighet: "building", bygning: "building",
+    butikk: "store", handel: "store shopping-bag", handlekurv: "shopping-cart shopping-basket", handlepose: "shopping-bag", pakke: "package",
+    gave: "gift", hjerte: "heart", stjerne: "star", pil: "arrow-right", hake: "check circle-check", sjekk: "check",
+    kryss: "x", pluss: "plus", minus: "minus", spørsmål: "circle-question-mark", advarsel: "triangle-alert",
+    varsel: "bell", bjelle: "bell", kalender: "calendar", dato: "calendar", klokke: "clock", tid: "clock timer", timeglass: "hourglass",
+    telefon: "phone", mobil: "smartphone", ring: "phone", "e-post": "mail", epost: "mail", post: "mail", brev: "mail",
+    melding: "message-circle", chat: "message-circle",
+    penger: "banknote coins", pris: "tag banknote", rabatt: "percent badge-percent", prosent: "percent", tilbud: "tag badge-percent",
+    salg: "tag percent", kort: "credit-card", bankkort: "credit-card", bank: "landmark", lommebok: "wallet",
+    sparing: "piggy-bank", sparegris: "piggy-bank", kvittering: "receipt", mynt: "coins", lån: "hand-coins", forsikring: "shield-check umbrella",
+    lås: "lock", nøkkel: "key", sikker: "shield-check lock", sikkerhet: "shield", skjold: "shield",
+    person: "user", bruker: "user", folk: "users", familie: "users", barn: "baby", lege: "stethoscope", helse: "heart-pulse",
+    sykehus: "hospital", medisin: "pill",
+    strøm: "zap plug", lyn: "zap", energi: "zap battery", batteri: "battery", lys: "lightbulb", lyspære: "lightbulb",
+    sol: "sun", måne: "moon", regn: "cloud-rain", sky: "cloud", snø: "snowflake", vind: "wind", vær: "cloud-sun",
+    varme: "thermometer flame", flamme: "flame", ild: "flame",
+    vann: "droplet waves-horizontal", dråpe: "droplet", tre: "tree-pine trees", skog: "trees", blad: "leaf", blomst: "flower",
+    plante: "sprout", jord: "earth sprout", natur: "leaf trees mountain", miljø: "leaf recycle", gjenbruk: "recycle",
+    mat: "utensils", restaurant: "utensils", kaffe: "coffee", vin: "wine", øl: "beer", drikke: "cup-soda", pizza: "pizza",
+    kake: "cake", is: "ice-cream-cone", frukt: "apple", eple: "apple",
+    sport: "trophy dumbbell", fotball: "volleyball goal", ball: "volleyball", trening: "dumbbell", premie: "trophy award",
+    pokal: "trophy", medalje: "medal", vinner: "trophy crown", krone: "crown",
+    musikk: "music", lyd: "volume-2", høyttaler: "speaker", hodetelefoner: "headphones", film: "film clapperboard",
+    kino: "clapperboard popcorn", spill: "gamepad-2", billett: "ticket", konsert: "music ticket",
+    kamera: "camera", bilde: "image", foto: "camera image", video: "video", avspill: "play",
+    søk: "search", innstillinger: "settings", tannhjul: "settings", meny: "menu", del: "share", nedlasting: "download",
+    opplasting: "upload", lenke: "link",
+    datamaskin: "monitor laptop", pc: "laptop", skjerm: "monitor", nett: "wifi globe", internett: "wifi globe", tv: "tv",
+    skole: "school graduation-cap", bok: "book", utdanning: "graduation-cap", jobb: "briefcase", kontor: "briefcase building",
+    dokument: "file-text", kontrakt: "signature",
+    tommel: "thumbs-up", liker: "thumbs-up heart", smil: "face-slightly-smiling", fest: "party-popper", feiring: "party-popper",
+    jul: "tree-pine gift", gnist: "sparkles", nyhet: "sparkles badge",
+    hund: "dog", katt: "cat", fisk: "fish", fugl: "bird", dyr: "paw-print",
+  };
+
+  /** Icon names for a Norwegian word: exact word first, then words it starts. */
+  function norwegianHits(q) {
+    var exact = NO_ICONS[q] ? NO_ICONS[q].split(" ") : [];
+    var prefix = [];
+    if (q.length >= 3) {
+      Object.keys(NO_ICONS).forEach(function (k) {
+        if (k !== q && k.indexOf(q) === 0) prefix = prefix.concat(NO_ICONS[k].split(" "));
+      });
+    }
+    return { exact: exact, prefix: prefix };
+  }
+
   function iconsPanel() {
     var set = util.icons();
     if (!set) return [h("p.wp-drawer__hint", null, "Laster ikoner …")];
     var names = Object.keys(set.icons);
-    var search = h("input.wp-search", { type: "search", placeholder: "Søk blant " + names.length.toLocaleString("nb-NO") + " ikoner …", "aria-label": "Søk etter ikon (engelske ord)" });
+    var search = h("input.wp-search", { type: "search", placeholder: "Søk blant " + names.length.toLocaleString("nb-NO") + " ikoner …", "aria-label": "Søk etter ikon (norsk eller engelsk)" });
     var grid = h("div.wp-icongrid");
     var more = h("button.wp-btn.wp-btn--ghost.wp-btn--sm.wp-btn--block", { type: "button" }, "Vis flere");
     var limit = 120;
     var replaceId = panelOpts.replace || null;
     var note = replaceId ? h("p.wp-drawer__hint.is-accent", null, "Velg et ikon for å bytte det markerte.") : null;
 
-    /** Name hits first (exact, prefix, anywhere), then tag hits. */
+    /**
+     * Name hits first (exact, prefix, anywhere), then tag hits. A Norwegian
+     * word ranks its icons with the exact English name hits and drops the
+     * loose substring hits («bil» is a car, not «mobile»).
+     */
     function matches(q) {
       if (!q) return POPULAR.filter(function (n) { return set.icons[n]; }).concat(names.filter(function (n) { return POPULAR.indexOf(n) === -1; }));
+      var no = norwegianHits(q);
+      var loose = !no.exact.length;
       var ranked = [];
       names.forEach(function (n) {
-        var rank = n === q ? 0 : n.indexOf(q) === 0 ? 1 : n.indexOf(q) !== -1 ? 2 : -1;
+        var rank = n === q || no.exact.indexOf(n) !== -1 ? 0 : n.indexOf(q) === 0 || no.prefix.indexOf(n) !== -1 ? 1 : n.indexOf(q) !== -1 ? 2 : -1;
         if (rank === -1) {
           var tags = set.tags[n] || [];
           for (var i = 0; i < tags.length; i++) {
@@ -227,7 +291,7 @@
             if (tags[i].indexOf(q) !== -1) rank = 4;
           }
         }
-        if (rank !== -1) ranked.push({ n: n, r: rank });
+        if (rank !== -1 && (loose || (rank !== 2 && rank !== 4))) ranked.push({ n: n, r: rank });
       });
       ranked.sort(function (a, b) { return a.r - b.r || a.n.length - b.n.length || (a.n < b.n ? -1 : 1); });
       return ranked.map(function (x) { return x.n; });
@@ -246,7 +310,7 @@
       list.slice(0, limit).forEach(function (n) {
         grid.appendChild(h("button.wp-iconbtn", { type: "button", title: n, "aria-label": n, on: { click: function () { pick(n); } } }, util.icon(n, 24)));
       });
-      if (!list.length) grid.appendChild(h("p.wp-empty-sm", null, "Ingen ikoner funnet. Prøv et engelsk ord."));
+      if (!list.length) grid.appendChild(h("p.wp-empty-sm", null, "Ingen ikoner funnet. Prøv et annet ord, gjerne på engelsk."));
       more.hidden = list.length <= limit;
     }
     search.addEventListener("input", function () { limit = 120; render(); });
@@ -507,20 +571,23 @@
     var chips = h("div.wp-tplcats", { role: "group", "aria-label": "Bransje" });
 
     function card(t) {
+      var thumb = tplThumb(t);
+      thumb.setAttribute("aria-hidden", "true");
       return h("button.wp-tpl", {
         type: "button",
+        "aria-label": t.name + (t.category ? ", " + t.category : ""),
         on: {
           click: function () {
             var d = store.state.doc;
             var hasContent = d.artboards.background.elements.length || d.artboards.topbanner.elements.length;
-            if (hasContent && !confirm("Erstatte designet med malen «" + t.name + "»? (Kan angres)")) return;
             var fresh = Doc.normalizeDoc(t.make());
             WPE.fontload.ensureDoc(fresh);
-            store.load(fresh);
+            store.load(fresh); // one undo step back to the previous design
             WPE.canvas.fit();
+            if (hasContent) WPE.toast("Malen er brukt – angre med Ctrl/⌘+Z", "ok");
           },
         },
-      }, tplThumb(t),
+      }, thumb,
         h("span.wp-tpl__name", null, t.name, t.category ? h("span.wp-tpl__cat", null, t.category) : null),
         h("span.wp-tpl__desc", null, t.desc));
     }
@@ -565,7 +632,7 @@
     { id: "elements", label: "Elementer", icon: "shapes", build: elementsPanel,
       desc: "Former, knapper, merker og linjer. Dobbeltklikk en form for å skrive i den." },
     { id: "icons", label: "Ikoner", icon: "star", build: iconsPanel,
-      desc: "Søk med engelske ord (ship, gift …). Ikonene kan farges og skaleres fritt." },
+      desc: "Søk på norsk eller engelsk (bil, gave, ship …). Ikonene kan farges og skaleres fritt." },
     { id: "images", label: "Bilder", icon: "image", build: imagesPanel,
       desc: "Last opp egne bilder, hent fra en lenke eller dra dem rett inn på lerretet." },
     { id: "background", label: "Bakgrunn", icon: "paint-bucket", build: backgroundPanel,

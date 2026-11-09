@@ -163,10 +163,12 @@
   box-shadow: var(--shadow-xs), 0 0 0 1px var(--color-border);
 }
 .wp-boards__b.is-on small { color: var(--color-primary); }
-/* Samlet view: the artboard being edited reads «redigeres» instead of its
-   size (same width, so nothing shifts). */
+/* Sizes are mono; prose («begge sammen», «redigeres») is sans. In Samlet
+   view the artboard being edited reads «redigeres» instead of its size,
+   quietly, so only the selected tab looks selected (same width: no shift). */
 .wp-boards__b small { min-width: 9ch; }
-.wp-boards__b.is-editing small { color: var(--wp-sel); font-weight: var(--weight-bold); }
+.wp-boards__b[data-key="combined"] small, .wp-boards__b.is-editing small span { font-family: var(--font-sans); }
+.wp-boards__b.is-editing small { display: flex; align-items: center; gap: var(--space-0-5); color: var(--color-text-secondary); }
 .wp-boards__shape { display: block; border: 1.5px solid currentColor; border-radius: 2px; opacity: 0.8; }
 .wp-boards__shape--background { width: 26px; height: 12px; }
 .wp-boards__shape--topbanner { width: 16px; height: 6px; }
@@ -508,6 +510,9 @@ button.wp-layergroup__head:focus-visible { outline: none; box-shadow: var(--shad
   background-size: 18px 18px;
   cursor: default;
 }
+/* Clicking the canvas focuses it for the shortcuts; only keyboard focus
+   (Tab) draws the ring. */
+.wp-stage.is-pointer-focus:focus-visible { box-shadow: none; }
 .wp-stage.can-pan, .wp-stage.can-pan * { cursor: grab !important; }
 .wp-stage.is-panning, .wp-stage.is-panning * { cursor: grabbing !important; }
 .wp-stage.is-drop { box-shadow: inset 0 0 0 3px var(--color-primary); background-color: var(--color-primary-soft); }
@@ -548,6 +553,8 @@ button.wp-layergroup__head:focus-visible { outline: none; box-shadow: var(--shad
 .wp-frametag b { font-weight: var(--weight-bold); color: var(--color-text-secondary); }
 .wp-frametag__size { font-family: var(--font-mono); font-size: var(--text-2xs); }
 button.wp-frametag { pointer-events: auto; cursor: pointer; border-radius: var(--radius-sm); }
+/* The label is 14px tall; widen the hit area to ~26px without moving the text. */
+button.wp-frametag::after { content: ""; position: absolute; inset: calc(-1 * var(--space-1-5)) calc(-1 * var(--space-1)); }
 button.wp-frametag:hover b, button.wp-frametag:hover { color: var(--color-text); }
 button.wp-frametag:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
 .wp-frametag.is-active, .wp-frametag.is-active b { color: var(--wp-sel); }
@@ -593,7 +600,11 @@ button.wp-frametag:focus-visible { outline: none; box-shadow: var(--shadow-focus
 .wp-emptycard[hidden] { display: none; }
 .wp-emptycard b { font-size: var(--text-lg); font-weight: var(--weight-heavy); color: var(--color-text); }
 .wp-emptycard p { margin: 0; font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--color-text-secondary); }
-.wp-emptycard__acts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-1); }
+/* Primary action on its own row, the two alternatives split the row below –
+   the same balanced layout at every width, so no button wraps alone. */
+.wp-emptycard__acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-1); }
+.wp-emptycard__acts > .wp-btn { justify-content: center; }
+.wp-emptycard__acts > .wp-btn--primary { grid-column: 1 / -1; }
 
 .wp-sel { position: absolute; inset: 0; pointer-events: none; }
 .wp-selbox, .wp-hover { position: absolute; transform-origin: 50% 50%; }
@@ -718,6 +729,8 @@ button.wp-frametag:focus-visible { outline: none; box-shadow: var(--shadow-focus
 .wp-btnrow--wrap { gap: var(--space-2); }
 .wp-btnrow--wrap > .wp-btn { flex: 1 1 auto; }
 .wp-hint-sm { font-size: var(--text-xs); line-height: var(--leading-snug); color: var(--color-text-tertiary); }
+/* Under the field in the right column (H), tucked up to read as its note. */
+.wp-hint-sm--under { grid-column: 2; margin-top: calc(-1 * var(--space-1)); }
 .wp-note { margin: 0; font-size: var(--text-xs); line-height: var(--leading-normal); color: var(--color-text-tertiary); }
 .wp-note.is-warn { color: var(--color-warning-text); font-weight: var(--weight-medium); }
 .wp-tips { margin: 0; padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1-5); font-size: var(--text-sm); line-height: var(--leading-snug); color: var(--color-text-secondary); }
@@ -1157,11 +1170,25 @@ button.wp-frametag:focus-visible { outline: none; box-shadow: var(--shadow-focus
 .wp-mock__fold { position: absolute; left: 0; right: 0; z-index: 4; height: 0; border-top: 2px dashed color-mix(in srgb, var(--wp-safe) 80%, transparent); pointer-events: none; }
 .wp-mock__fold span { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; top: var(--space-1-5); padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--wp-safe); color: var(--wp-overlay-paper); font: var(--weight-bold) var(--text-sm) var(--font-sans); }
 
-@media (max-width: 1280px) {
-  :root { --wp-drawer-w: 280px; --wp-props-w: 280px; }
-  /* Guide toggles become icon-only (they keep their aria-label and tooltip). */
+/* Guide toggles become icon-only (they keep their aria-label and tooltip)
+   as soon as their labels could push the actions off the bar (with room
+   for the longest save status, «Kunne ikke lagre»). */
+@media (max-width: 1480px) {
   .wp-vtog { width: var(--control-h-md); padding: 0; justify-content: center; }
   .wp-vtog span { display: none; }
+}
+@media (max-width: 1280px) {
+  :root { --wp-drawer-w: 280px; --wp-props-w: 280px; }
+}
+/* Then Prosjekt and Forhåndsvis, and last Eksporter, which stays the filled
+   primary button. All keep their aria-label and tooltip. Same headroom. */
+@media (max-width: 1270px) {
+  .wp-top__actions .wp-btn--ghost { width: var(--control-h-md); padding: 0; }
+  .wp-top__actions .wp-btn--ghost .wp-top__lab { display: none; }
+}
+@media (max-width: 1120px) {
+  .wp-top__actions .wp-btn--primary { width: var(--control-h-md); padding: 0; }
+  .wp-top__actions .wp-btn--primary .wp-top__lab { display: none; }
 }
 @media (max-width: 1080px) {
   .wp-top { overflow-x: auto; }

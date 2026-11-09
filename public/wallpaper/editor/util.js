@@ -112,25 +112,91 @@
     }, Math.max(kind === "err" ? 5200 : 3200, String(message).length * 55));
   }
 
+  // ---- modal focus -----------------------------------------------------------
+  var FOCUSABLE = "button:not([disabled]), a[href], input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+  var traps = []; // open modal layers, topmost last
+
+  function focusables(root) {
+    return Array.prototype.filter.call(root.querySelectorAll(FOCUSABLE), function (n) {
+      return n.offsetWidth > 0 || n.offsetHeight > 0 || n.getClientRects().length > 0;
+    });
+  }
+
+  /**
+   * Keep keyboard focus inside `layer` while it is open: focus moves to
+   * `opts.initial` (or the first control), Tab and Shift+Tab cycle inside,
+   * and the returned release() puts focus back on `opts.opener` (or whatever
+   * had focus before). Nested layers stack; only the topmost one traps.
+   */
+  function holdFocus(layer, opts) {
+    var o = opts || {};
+    var opener = o.opener || document.activeElement;
+    var trap = { layer: layer };
+    traps.push(trap);
+    var target = o.initial || focusables(layer)[0] || layer;
+    if (target === layer && !layer.hasAttribute("tabindex")) layer.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    return function release() {
+      var i = traps.indexOf(trap);
+      if (i === -1) return;
+      traps.splice(i, 1);
+      if (opener && opener !== document.body && opener.isConnected && typeof opener.focus === "function") opener.focus({ preventScroll: true });
+    };
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Tab" || !traps.length) return;
+    var layer = traps[traps.length - 1].layer;
+    var list = focusables(layer);
+    if (!list.length) { e.preventDefault(); layer.focus(); return; }
+    var first = list[0];
+    var last = list[list.length - 1];
+    var active = document.activeElement;
+    if (!layer.contains(active)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); return; }
+    if (e.shiftKey && (active === first || active === layer)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  });
+
   // ---- popovers --------------------------------------------------------------
   var openPop = null;
 
-  function closePopover() {
+  function closePopover(returnFocus) {
     if (!openPop) return;
     var p = openPop;
     openPop = null;
     p.node.remove();
+    if (p.menu) p.anchor.setAttribute("aria-expanded", "false");
+    if (returnFocus === true && p.anchor.isConnected) p.anchor.focus({ preventScroll: true });
     if (p.onClose) p.onClose();
+  }
+
+  /** Arrow keys, Home and End move between the items of an open menu. */
+  function menuKeys(e) {
+    var items = Array.prototype.slice.call(e.currentTarget.querySelectorAll("[role=menuitem]:not(:disabled)"));
+    if (!items.length) return;
+    var i = items.indexOf(document.activeElement);
+    var next = null;
+    if (e.key === "ArrowDown") next = items[(i + 1) % items.length];
+    else if (e.key === "ArrowUp") next = items[(i - 1 + items.length) % items.length];
+    else if (e.key === "Home") next = items[0];
+    else if (e.key === "End") next = items[items.length - 1];
+    else if (e.key === "Tab") { e.preventDefault(); closePopover(true); return; }
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
   }
 
   /**
    * Open `content` in a floating panel anchored to `anchor`. Only one popover
-   * is open at a time; outside clicks and Escape close it.
+   * is open at a time; outside clicks and Escape close it, and Escape puts
+   * focus back on the anchor. With `opts.menu`, `content` holds a
+   * role="menu" list of role="menuitem" buttons: the first item gets focus
+   * and the arrow keys move between them.
    */
   function popover(anchor, content, opts) {
     closePopover();
     var o = opts || {};
-    var node = h("div.wp-pop" + (o.className ? "." + o.className : ""), { role: "dialog" }, content);
+    var node = h("div.wp-pop" + (o.className ? "." + o.className : ""), { role: o.menu ? null : "dialog" }, content);
     document.body.appendChild(node);
     var r = anchor.getBoundingClientRect();
     var pw = node.offsetWidth;
@@ -141,7 +207,13 @@
     if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
     node.style.left = left + "px";
     node.style.top = top + "px";
-    openPop = { node: node, anchor: anchor, onClose: o.onClose };
+    openPop = { node: node, anchor: anchor, onClose: o.onClose, menu: !!o.menu };
+    if (o.menu) {
+      anchor.setAttribute("aria-expanded", "true");
+      node.addEventListener("keydown", menuKeys);
+      var firstItem = node.querySelector("[role=menuitem]:not(:disabled)");
+      if (firstItem) firstItem.focus({ preventScroll: true });
+    }
     return node;
   }
 
@@ -156,7 +228,7 @@
   );
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && openPop) {
-      closePopover();
+      closePopover(true);
       e.stopPropagation();
     }
   }, true);
@@ -231,6 +303,7 @@
     toast: toast,
     popover: popover,
     closePopover: closePopover,
+    holdFocus: holdFocus,
     debounce: debounce,
     clamp: clamp,
     formatKb: formatKb,

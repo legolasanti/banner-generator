@@ -102,10 +102,10 @@
       WPE.storage.openProjectFile(f).then(function () { WPE.canvas.fit(); }).catch(function (err) { WPE.toast(err.message, "err"); });
     });
     var item = function (icon, label, desc, fn) {
-      return h("button.wp-menu__item", { type: "button", on: { click: function () { util.closePopover(); fn(); } } },
+      return h("button.wp-menu__item", { type: "button", role: "menuitem", on: { click: function () { util.closePopover(true); fn(); } } },
         util.icon(icon, 16), h("span", null, h("b", null, label), h("small", null, desc)));
     };
-    util.popover(anchor, h("div.wp-menu", null,
+    util.popover(anchor, h("div.wp-menu", { role: "menu", "aria-label": "Prosjekt" },
       item("file-plus", "Nytt tomt design", "Begynn på nytt (kan angres)", function () {
         if (!confirm("Starte et nytt, tomt design? Det nåværende kan hentes tilbake med Angre.")) return;
         store.load(window.WallpaperDoc.emptyDoc());
@@ -116,16 +116,16 @@
         WPE.storage.saveProjectFile().then(function () { WPE.toast("Prosjektfilen er lastet ned", "ok"); }).catch(function (err) { WPE.toast(err.message, "err"); });
       }),
       fileIn
-    ), { align: "right" });
+    ), { align: "right", menu: true });
   }
 
   function zoomMenu(anchor) {
     var item = function (label, keys, fn, disabled) {
-      return h("button.wp-menu__item.wp-menu__item--row", { type: "button", disabled: !!disabled, on: { click: function () { util.closePopover(); fn(); } } },
+      return h("button.wp-menu__item.wp-menu__item--row", { type: "button", role: "menuitem", disabled: !!disabled, on: { click: function () { util.closePopover(true); fn(); } } },
         h("span", null, h("b", null, label)), keys ? h("kbd.wp-kbd", null, keys) : null);
     };
     var hasSel = store.state.view.sel.length > 0;
-    util.popover(anchor, h("div.wp-menu.wp-menu--zoom", null,
+    util.popover(anchor, h("div.wp-menu.wp-menu--zoom", { role: "menu", "aria-label": "Zoom" },
       item("Tilpass til vinduet", "⇧1", function () { WPE.canvas.fit(); }),
       item("Zoom til markering", "⇧2", function () { WPE.canvas.zoomToSelection(); }, !hasSel),
       h("hr.wp-menu__sep"),
@@ -135,13 +135,13 @@
       h("hr.wp-menu__sep"),
       item("Zoom inn", "⌘ +", function () { WPE.canvas.zoomBy(1.2); }),
       item("Zoom ut", "⌘ −", function () { WPE.canvas.zoomBy(1 / 1.2); })
-    ));
+    ), { menu: true });
   }
 
   function topbar() {
     dom.undo = toolBtn("undo-2", "Angre (Ctrl/⌘+Z)", function () { store.undo(); });
     dom.redo = toolBtn("redo-2", "Gjør om (Ctrl/⌘+Shift+Z)", function () { store.redo(); });
-    dom.zoomLab = h("button.wp-zoomlab", { type: "button", title: "Zoomnivå", "aria-haspopup": "true", on: { click: function () { zoomMenu(dom.zoomLab); } } }, "100 %");
+    dom.zoomLab = h("button.wp-zoomlab", { type: "button", title: "Zoomnivå", "aria-haspopup": "menu", "aria-expanded": "false", on: { click: function () { zoomMenu(dom.zoomLab); } } }, "100 %");
     dom.status = h("span.wp-status", { title: "Designet lagres automatisk i denne nettleseren", "aria-live": "polite" });
     dom.toggles = [
       viewToggle("safe", "shield", "Sikker sone",
@@ -151,7 +151,7 @@
       viewToggle("snap", "magnet", "Magnet",
         "Magnet: elementer fester seg til kanter, midtlinjer og andre elementer når du drar dem. Hold Alt for å flytte fritt."),
     ];
-    var projectBtn = h("button.wp-btn.wp-btn--ghost", { type: "button", title: "Nytt design, åpne eller lagre prosjektfil", "aria-haspopup": "true" }, util.icon("folder-open", 16), "Prosjekt");
+    var projectBtn = h("button.wp-btn.wp-btn--ghost", { type: "button", title: "Nytt design, åpne eller lagre prosjektfil", "aria-label": "Prosjekt", "aria-haspopup": "menu", "aria-expanded": "false" }, util.icon("folder-open", 16), h("span.wp-top__lab", null, "Prosjekt"));
     projectBtn.addEventListener("click", function () { projectMenu(projectBtn); });
     return h("div.wp-top", null,
       boardTabs(),
@@ -166,8 +166,8 @@
       h("div.wp-top__actions", null,
         dom.status,
         projectBtn,
-        h("button.wp-btn.wp-btn--ghost", { type: "button", title: "Se designet slik det ligger på nettsiden, i ulike skjermbredder", on: { click: function () { WPE.preview.open(); } } }, util.icon("monitor", 16), "Forhåndsvis"),
-        h("button.wp-btn.wp-btn--primary", { type: "button", title: "Last ned bakgrunn og toppbanner som bilde eller HTML5", on: { click: function () { WPE.exporter.open(); } } }, util.icon("download", 16), "Eksporter")
+        h("button.wp-btn.wp-btn--ghost", { type: "button", title: "Se designet slik det ligger på nettsiden, i ulike skjermbredder", "aria-label": "Forhåndsvis", on: { click: function (e) { WPE.preview.open(e.currentTarget); } } }, util.icon("monitor", 16), h("span.wp-top__lab", null, "Forhåndsvis")),
+        h("button.wp-btn.wp-btn--primary", { type: "button", title: "Last ned bakgrunn og toppbanner som bilde eller HTML5", "aria-label": "Eksporter", on: { click: function (e) { WPE.exporter.open(e.currentTarget); } } }, util.icon("download", 16), h("span.wp-top__lab", null, "Eksporter"))
       )
     );
   }
@@ -181,13 +181,14 @@
         b.setAttribute("aria-selected", on ? "true" : "false");
       });
       // In Samlet view the artboard the next edit goes to says so in its
-      // second line, in the canvas's selection colour — not a second
-      // highlighted button.
+      // second line, quietly (a pencil + «redigeres») — only the selected
+      // tab looks selected.
       dom.boardBtns.forEach(function (b) {
         if (!b.dataset.size) return;
         var editing = !!v.combined && b.dataset.key === v.board;
         b.classList.toggle("is-editing", editing);
-        b.querySelector("small").textContent = editing ? "redigeres" : b.dataset.size;
+        var small = util.clear(b.querySelector("small"));
+        util.append(small, editing ? [util.icon("pencil", 10), h("span", null, "redigeres")] : b.dataset.size);
       });
     }
     dom.undo.disabled = !store.canUndo();
@@ -197,7 +198,7 @@
       b.setAttribute("aria-pressed", v[b.dataset.key] ? "true" : "false");
     });
     dom.zoomLab.textContent = Math.round(v.zoom * 100) + " %";
-    dom.zoomLab.setAttribute("aria-label", "Zoom " + Math.round(v.zoom * 100) + " % – tilpass til vinduet");
+    dom.zoomLab.setAttribute("aria-label", "Zoomnivå " + Math.round(v.zoom * 100) + " %");
   }
 
   // ---- build ---------------------------------------------------------------------------
