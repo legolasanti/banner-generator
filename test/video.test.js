@@ -47,7 +47,7 @@ test("cropFor matches the browser's framing of the photo", () => {
     { x: 100, y: 100, zoom: 30 },
     { x: 23, y: 71, zoom: 12 },
   ];
-  for (const spec of formats.specsFor("norsktipping")) {
+  for (const spec of formats.ORDER.flatMap((id) => formats.specsFor(id))) {
     for (const source of sources) {
       for (const pos of positions) {
         const crop = cropFor(source, spec.media, pos);
@@ -66,7 +66,7 @@ test("cropFor matches the browser's framing of the photo", () => {
 });
 
 test("outputFor gives even sizes at 1.5× and a bitrate floor", () => {
-  for (const spec of formats.specsFor("norsktipping")) {
+  for (const spec of formats.ORDER.flatMap((id) => formats.specsFor(id))) {
     const out = outputFor(spec.media);
     assert.strictEqual(out.width % 2, 0);
     assert.strictEqual(out.height % 2, 0);
@@ -76,10 +76,8 @@ test("outputFor gives even sizes at 1.5× and a bitrate floor", () => {
   }
 });
 
-test("Norsk Tipping is the product that takes video", () => {
-  assert.strictEqual(formats.getProduct("norsktipping").video, true);
-  assert.ok(!formats.getProduct("readpeak").video);
-  assert.ok(!formats.getProduct("houseads").video);
+test("every banner product takes video", () => {
+  for (const id of formats.ORDER) assert.strictEqual(formats.getProduct(id).video, true, id);
 });
 
 test("index.html starts the video only when the markup carries one", () => {
@@ -144,9 +142,9 @@ test("ingest makes a short, silent, even-sized master; encodeForBox cuts each fo
     await fsp.copyFile(src, again);
     assert.strictEqual((await tools.ingest(again)).id, info.id);
 
-    for (const spec of formats.specsFor("norsktipping")) {
+    for (const spec of formats.ORDER.flatMap((id) => formats.specsFor(id))) {
       const mp4 = await tools.encodeForBox(info.id, spec.media, { x: 30, y: 60, zoom: 10 });
-      const out = path.join(dir, spec.key + ".mp4");
+      const out = path.join(dir, spec.label + ".mp4");
       await fsp.writeFile(out, mp4);
       const p = spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=width,height,codec_type", "-of", "json", out]);
       const s = JSON.parse(String(p.stdout)).streams;

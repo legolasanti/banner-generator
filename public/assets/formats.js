@@ -157,6 +157,8 @@
       fileTags: true,
       // A video may stand in for the photo: it plays in the HTML5 package, and
       // a frame picked from it is the photo everywhere else (lib/video.js).
+      // Every product takes one today; the flag stays so a future product can
+      // say no.
       video: true,
       brandLabelDefault: "NORSK TIPPING",
       // Download packages, in the order they appear in the UI.
@@ -177,6 +179,7 @@
       vinnersjanse: false,
       // Image and headline only: the 190×190 has no room for anything else.
       fields: [],
+      video: true,
       brandLabelDefault: "",
       sets: [{ id: "all", label: "Nyhetsgrid 190×190", keys: ["newsgrid"], count: "1 størrelse (190×190)" }],
       defaultSet: "all",
@@ -192,6 +195,7 @@
       // Headline and image only — the header (ANNONSE + abc shopping) is fixed
       // furniture on every house format.
       fields: [],
+      video: true,
       brandLabelDefault: "",
       sets: [
         {

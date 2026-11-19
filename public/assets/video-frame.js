@@ -1,5 +1,5 @@
 /* =========================================================================
-   video-frame.js — the browser half of Norsk Tipping video (see lib/video.js).
+   video-frame.js — the browser half of banner video (see lib/video.js).
 
      BannerVideo.upload(file, onProgress)  → { promise, abort }
          POST /api/video with upload progress. The server answers with the

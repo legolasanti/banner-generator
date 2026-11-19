@@ -82,7 +82,7 @@ const WP_ASSET_DIR = path.join(UPLOADS_DIR, "wallpaper");
 // Subset fonts fetched from Google Fonts, so a re-export works offline.
 const WP_FONT_DIR = path.join(UPLOADS_DIR, "wallpaper-fonts");
 const WP_MAX_ASSET_BYTES = 25 * 1024 * 1024;
-// Norsk Tipping video: the masters made from uploads (content-addressed, see
+// Banner video: the masters made from uploads (content-addressed, see
 // lib/video.js) and, below it, where multer drops an upload while it is read.
 const VIDEO_DIR = path.join(UPLOADS_DIR, "video");
 const VIDEO_INCOMING_DIR = path.join(VIDEO_DIR, "incoming");
@@ -125,7 +125,7 @@ const fileTags = require("./public/assets/filetags.js");
 // house HTML5 package under this name, so the markup rewrite and the ZIP agree.
 const ABC_LOGO = path.join(ASSETS_DIR, "abc-shopping.png");
 const ABC_LOGO_ASSET = "abc-shopping.png";
-// The video's name inside a Norsk Tipping HTML5 package.
+// The video's name inside an HTML5 package.
 const VIDEO_ASSET = "video.mp4";
 
 /** Resolve the product id from a request, falling back to Norsk Tipping. */
@@ -728,7 +728,7 @@ async function buildHtmlPackages(params) {
     photoName,
     title,
     report,
-    // { id, x, y, zoom } when a video plays over the photo (Norsk Tipping).
+    // { id, x, y, zoom } when a video plays over the photo.
     video = null,
   } = params;
 
@@ -1006,7 +1006,7 @@ app.use(
   })
 );
 
-// Norsk Tipping video masters (lib/video.js). Hash-named, so a name never
+// Banner video masters (lib/video.js). Hash-named, so a name never
 // changes content; Range requests (seeking in the preview) come with
 // express.static. The incoming/ folder holds half-read uploads only.
 app.use(

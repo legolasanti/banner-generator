@@ -32,7 +32,8 @@ The regulated placements: 18+/Hjelpelinjen mark and a Vinnersjanse strip.
 | **Mobile**    | 320 × 400  | Mobile ad            |
 | **Nyhetsgrid**| 190 × 190  | Front-page news grid |
 
-**Video.** The upload field also takes a video (MP4, MOV, WEBM; up to 500 MB,
+**Video.** In all three banner products (Norsk Tipping, Nyhetsgrid, Houseads)
+the upload field also takes a video (MP4, MOV, WEBM; up to 500 MB,
 the first 30 seconds are used, sound is removed). In an **HTML5** download it
 plays muted and on a loop over a still you pick from it, cut to each format's
 photo area, so the packages grow to roughly 0.5–2.5 MB (Campaign Manager 360
@@ -532,7 +533,7 @@ tools. It is an *optional* dependency on purpose: if it ever fails to install,
 plain rendering, turns off the size limit, and says so on startup and in
 Settings.
 
-**ffmpeg** is needed only for video in the Norsk Tipping builder. On macOS:
+**ffmpeg** is needed only for video in the banner builder. On macOS:
 `brew install ffmpeg`. Without it everything else works, and the upload field
 says video is unavailable.
 

@@ -44,7 +44,7 @@
     imageDataUrl: null,
     imageBlob: null,
     imageName: "bilde.png",
-    // Norsk Tipping video: the master the server made ({ id, url, duration,
+    // Video: the master the server made ({ id, url, duration,
     // … }, see lib/video.js) — the still above is a frame picked from it.
     video: null,
     videoName: "",
@@ -92,8 +92,8 @@
   // ---- product helpers -----------------------------------------------------
   const productCfg = () => F.getProduct(state.product);
   const productSpecs = () => F.specsFor(state.product);
-  // A video is loaded AND the open product plays it (only Norsk Tipping does;
-  // elsewhere its still is simply the photo).
+  // A video is loaded AND the open product plays it (formats.js `video`;
+  // where a product does not, its still is simply the photo).
   const videoActive = () => !!state.video && !!productCfg().video;
   const hlKey = (type) => state.product + ":" + type;
   const getHl = (type) => {
@@ -1025,7 +1025,7 @@
     resetForm();
   }
 
-  // -------- video (Norsk Tipping) ------------------------------------------
+  // -------- video -----------------------------------------------------------
   /** "0:07", "1:30" — for the length of a video. */
   function formatClock(seconds) {
     const total = Math.round(seconds);
@@ -1066,7 +1066,7 @@
     let text = v.trimmed
       ? "Videoen er " + formatClock(v.sourceDuration) + " lang – de første " + v.maxSeconds + " sekundene brukes."
       : "";
-    if (!productCfg().video) text = "Video spilles bare i Norsk Tipping. Her brukes stillbildet som bilde.";
+    if (!productCfg().video) text = "Video spilles ikke i dette produktet. Her brukes stillbildet som bilde.";
     else if (state.outputType !== "html") {
       text = (text ? text + " " : "") + "Velg HTML5 under Nedlasting for at videoen skal spilles i annonsen.";
     }
@@ -1100,7 +1100,7 @@
 
   function handleVideo(file) {
     if (!productCfg().video) {
-      toast("Video kan bare brukes i Norsk Tipping. Last opp et bilde her.", "err");
+      toast("Video kan ikke brukes her. Last opp et bilde.", "err");
       return;
     }
     if (state.videoStatus && !state.videoStatus.available) {

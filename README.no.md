@@ -32,7 +32,8 @@ De regulerte plasseringene: 18+/Hjelpelinjen-merket og vinnersjanse-stripen.
 | **Mobil**      | 320 × 400  | Mobil-annonse       |
 | **Nyhetsgrid** | 190 × 190  | Nyhetsgrid på forsiden |
 
-**Video.** Opplastingsfeltet tar også video (MP4, MOV, WEBM; opptil 500 MB, de
+**Video.** I alle tre bannerproduktene (Norsk Tipping, Nyhetsgrid, Houseads)
+tar opplastingsfeltet også video (MP4, MOV, WEBM; opptil 500 MB, de
 første 30 sekundene brukes, lyden fjernes). I en **HTML5**-nedlasting spilles
 den uten lyd og i loop over et stillbilde du velger fra den, kuttet til
 bildeområdet i hvert format, så pakkene blir omtrent 0,5–2,5 MB (Campaign
@@ -512,7 +513,7 @@ byggeverktøy. Den er bevisst satt opp som *valgfri*: skulle den mislykkes, går
 til vanlig rendring, slår av størrelsesgrensen og sier fra ved oppstart og i
 Innstillinger.
 
-**ffmpeg** trengs bare for video i Norsk Tipping. På macOS: `brew install
+**ffmpeg** trengs bare for video i bannerbyggeren. På macOS: `brew install
 ffmpeg`. Uten den virker alt annet, og opplastingsfeltet sier at video ikke er
 tilgjengelig.
 
