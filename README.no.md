@@ -36,9 +36,10 @@ De regulerte plasseringene: 18+/Hjelpelinjen-merket og vinnersjanse-stripen.
 tar opplastingsfeltet også video (MP4, MOV, WEBM; opptil 500 MB, de
 første 30 sekundene brukes, lyden fjernes). I en **HTML5**-nedlasting spilles
 den uten lyd og i loop over et stillbilde du velger fra den, kuttet til
-bildeområdet i hvert format, så pakkene blir omtrent 0,5–2,5 MB (Campaign
-Manager 360 tar opptil 9,5 MB). I en **Bilde**-nedlasting er stillbildet
-bildet. Krever ffmpeg, se Krav.
+bildeområdet i hvert format. Videoen kodes slik at hver pakke holder seg under
+1 MB, grensen for HTML5 i Google Ad Manager (både zippet og pakket ut), så en
+kortere video blir skarpere. I en **Bilde**-nedlasting er stillbildet bildet.
+Krever ffmpeg, se Krav.
 
 ### NT Live (dynamisk HTML5 for Norsk Tipping)
 
@@ -628,6 +629,17 @@ La Terminal-vinduet stå åpent mens du jobber. Lukker du det, stopper appen.
 
 ### Hva du får i denne versjonen
 
+- **Video i bannerbyggeren** (Norsk Tipping, Nyhetsgrid, Houseads): slipp en
+  MP4/MOV/WEBM i stedet for et bilde. HTML5-pakkene spiller den uten lyd og i
+  loop, kuttet til hvert format og holdt under 1 MB, grensen i Google Ad
+  Manager; **Bilde** bruker et stillbilde du velger fra videoen. Krever ffmpeg
+  – se merknaden under.
+- **Roligere og tydeligere skjermer overalt:** feil forklares ved feltet de
+  gjelder, dialoger og menyer virker med tastaturet, ingen tekst er under 12 px
+  og fokusmarkeringen synes alltid.
+
+Tidligere:
+
 - **Ett designsystem for hele verktøyet:** alle skjermene (Annonser, NT Live,
   Bulk, Wallpaper, Native Premium, gjennomgangslenken og innloggingen) bruker nå
   de samme fargene, skriftstørrelsene, avstandene, knappene og feltene. En ny
@@ -646,8 +658,6 @@ La Terminal-vinduet stå åpent mens du jobber. Lukker du det, stopper appen.
   for vinnersjanse får nå plass i sin helhet på 320×400 og 190×190.
 - Bruker du `npm run dev`, start den på nytt én gang: nodemon overser nå data-
   og historikkfilene (den startet før på nytt midt i en kjøring).
-
-Tidligere:
 
 - Tre produkter i fanene i stedet for ett: **Norsk Tipping** (uendret),
   **ReadPeak** (de samme to plasseringene uten 18+-merket og uten
@@ -669,6 +679,11 @@ Tidligere:
 både størrelsesgrensen og ekstra skarphet bygger på. Hopper du over den, starter
 appen fortsatt, men den sier fra ved oppstart og i Innstillinger om at begge er
 slått av.
+
+**Video krever ffmpeg, én gang.** Kjør `brew install ffmpeg` (ingen `brew`?
+installer det fra <https://brew.sh> først), og start `npm start` på nytt. Uten
+ffmpeg virker alt annet som før; bare opplastingsfeltet sier at video ikke er
+tilgjengelig.
 
 **Dine egne ting røres ikke.** `settings.json`, `history/`-mappen og et eventuelt
 opplastet merke ligger utenfor versjonskontroll, så `git pull` tar aldri på dem.

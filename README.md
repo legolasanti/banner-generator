@@ -36,9 +36,10 @@ The regulated placements: 18+/Hjelpelinjen mark and a Vinnersjanse strip.
 the upload field also takes a video (MP4, MOV, WEBM; up to 500 MB,
 the first 30 seconds are used, sound is removed). In an **HTML5** download it
 plays muted and on a loop over a still you pick from it, cut to each format's
-photo area, so the packages grow to roughly 0.5–2.5 MB (Campaign Manager 360
-accepts up to 9.5 MB). In a **Bilde** download the still is the photo. Needs
-ffmpeg, see Requirements.
+photo area. The video is encoded to keep each package under 1 MB, Google Ad
+Manager's limit for an HTML5 bundle (zipped and unzipped), so a shorter video
+looks sharper. In a **Bilde** download the still is the photo. Needs ffmpeg,
+see Requirements.
 
 ### NT Live (dynamic HTML5 for Norsk Tipping)
 
@@ -648,6 +649,16 @@ Leave the Terminal window open while you work. Closing it stops the app.
 
 ### What you get in this version
 
+- **Video in the banner builder** (Norsk Tipping, Nyhetsgrid, Houseads): drop
+  an MP4/MOV/WEBM instead of a photo. HTML5 packages play it muted on a loop,
+  cut to each format and kept under Google Ad Manager's 1 MB; **Bilde** uses a
+  still you pick from the video. Needs ffmpeg — see the note below.
+- **Calmer, clearer screens everywhere:** problems are explained at the field
+  they belong to, dialogs and menus work from the keyboard, text is never
+  smaller than 12 px and the focus ring is always visible.
+
+Earlier:
+
 - **One design system for the whole tool:** every screen (Annonser, NT Live,
   Bulk, Wallpaper, Native Premium, the review link and the login) now uses the
   same colours, type sizes, spacing, buttons and fields. A new **Oversikt**
@@ -666,8 +677,6 @@ Leave the Terminal window open while you work. Closing it stops the app.
   lines now fit whole on 320×400 and 190×190.
 - If you run `npm run dev`, restart it once: nodemon now ignores the data and
   history files (it used to restart mid-run).
-
-Earlier:
 
 - Three products in the tab bar instead of one: **Norsk Tipping** (unchanged),
   **ReadPeak** (same two placements without the 18+ mark and the Vinnersjanse
@@ -688,6 +697,11 @@ Earlier:
 **`npm install` is not optional here** — it is what brings in `sharp`, which the
 size limit and the extra-sharpness pass are built on. Skip it and the app still
 starts, but it says on startup and in Settings that both are switched off.
+
+**Video needs ffmpeg, once.** Run `brew install ffmpeg` (no `brew`? install
+it from <https://brew.sh> first), then restart `npm start`. Without ffmpeg
+everything else works as before; only the upload field says video is
+unavailable.
 
 **Your own things are left alone.** `settings.json`, the `history/` folder and
 any uploaded badge mark are all outside version control, so `git pull` never

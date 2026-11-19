@@ -204,7 +204,7 @@
     image: "Bilde-nedlastingen bruker stillbildet fra videoen. Velg HTML5 for å få med selve videoen.",
     html:
       "Videoen spilles uten lyd og i loop over stillbildet, kuttet til hvert format. " +
-      "Pakken blir større enn uten video (typisk 0,5–2,5 MB per format) – Campaign Manager 360 tar opptil 9,5 MB.",
+      "Pakken holdes under 1 MB, grensen i Google Ad Manager – jo kortere video, desto skarpere bilde.",
   };
   const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/avif,image/gif";
   const VIDEO_ACCEPT = "video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.m4v,.mov,.webm";
@@ -1778,7 +1778,7 @@
       name.className = "result__file-name";
       name.textContent = (asHtml ? row.htmlFile : row.file) || row.label;
 
-      // A package with video is held to Campaign Manager 360's limit instead.
+      // A package with video is held to Google Ad Manager's 1 MB instead.
       const limit = asHtml && row.htmlLimitBytes ? row.htmlLimitBytes : row.limitBytes;
       const size = document.createElement("span");
       size.className = "result__file-size" + (isOverBudget(bytes, limit) ? " is-over" : "");

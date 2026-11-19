@@ -89,10 +89,14 @@ const VIDEO_INCOMING_DIR = path.join(VIDEO_DIR, "incoming");
 // Phones film at 50–100 MB a minute; only the first 30 seconds are used, but
 // the whole file has to arrive before ffmpeg can say how long it is.
 const MAX_VIDEO_UPLOAD_BYTES = 500 * 1024 * 1024;
-// Campaign Manager 360's ceiling for one HTML5 ZIP (support.google.com/
-// campaignmanager/answer/3145300 says 10 MB in one place, 9.5 MB in another —
-// the lower one is the safe one).
-const CM360_MAX_ZIP_BYTES = Math.round(9.5 * 1024 * 1024);
+// The ceiling for an HTML5 package with video. Google Ad Manager: "An HTML5
+// bundle or the total size of extracted files cannot exceed 1MB"
+// (support.google.com/admanager/answer/7046902) — counted here as 1,000,000
+// bytes, the reading that is safe either way. Campaign Manager 360 takes far
+// more, so a package that fits Ad Manager fits both.
+const VIDEO_PACKAGE_MAX_BYTES = 1000 * 1000;
+// Room left for the ZIP's own headers when the video is sized to the budget.
+const VIDEO_PACKAGE_MARGIN_BYTES = 6 * 1024;
 // A master nobody has touched for this long is removed; history keeps the
 // finished packages, so nothing that was delivered goes with it.
 const VIDEO_KEEP_DAYS = 21;
@@ -752,55 +756,55 @@ async function buildHtmlPackages(params) {
   const htmlDir = path.join(folderAbs, "html");
   await fsp.mkdir(htmlDir, { recursive: true });
 
-  // Each format's video is its own cut of the master; ffmpeg runs them side by
-  // side while nothing else waits on them.
-  const videos = {};
+  // First the photo of every format is fitted to the banner budget, as without
+  // video. The video comes on top: no video fits a 200 KB budget, and
+  // squeezing the still to make room would only ruin the frame people see
+  // first — so the budget is held against the rest of the package.
+  const parts = {};
+  for (const spec of specs) {
+    const result = rendered[spec.key];
+    if (!result.markup) throw new Error("Mangler markup for " + spec.key + " – kunne ikke bygge HTML5-pakken");
+    const maxBytes = budgetForSpec(spec);
+    const base = { spec, markup: result.markup, css, fonts, extras, clickUrl, title };
+    let photoBudget = maxBytes ? Math.max(50 * 1024, maxBytes - overhead) : 0;
+    let photo = null;
+    let zip = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      photo = await imageTools.preparePhoto(photoBuffer, spec.media, { zoom, maxBytes: photoBudget });
+      zip = await html5.buildCreativeZip({ ...base, photo: { name: photoName, buffer: photo.buffer } });
+      if (!maxBytes || zip.length <= maxBytes) break;
+      photoBudget = Math.max(40 * 1024, photoBudget - (zip.length - maxBytes) - 4 * 1024);
+    }
+    parts[spec.key] = { base: { ...base, photo: { name: photoName, buffer: photo.buffer } }, zip, maxBytes };
+  }
+
+  // Then each format's video gets what is left of Ad Manager's 1 MB — zipped
+  // and unzipped — and is encoded to fit it. ffmpeg runs the formats side by
+  // side.
   if (video) {
     await Promise.all(
       specs.map(async (spec) => {
-        const buffer = await videoTools.encodeForBox(video.id, spec.media, video);
-        videos[spec.key] = { name: VIDEO_ASSET, buffer };
+        const part = parts[spec.key];
+        const rest = Math.max(part.zip.length, html5.extractedBytes(part.base));
+        const room = VIDEO_PACKAGE_MAX_BYTES - rest - VIDEO_PACKAGE_MARGIN_BYTES;
+        const buffer = await videoTools.encodeForBox(video.id, spec.media, video, { maxBytes: room });
+        const withVideo = { ...part.base, video: { name: VIDEO_ASSET, buffer } };
+        part.videoBytes = buffer.length;
+        part.zip = await html5.buildCreativeZip(withVideo);
+        const total = Math.max(part.zip.length, html5.extractedBytes(withVideo));
+        if (total > VIDEO_PACKAGE_MAX_BYTES) {
+          throw new Error(
+            `HTML5-pakken for ${spec.name} ble ${Math.round(total / 1024)} KB – over grensen på 1 MB i ` +
+              "Google Ad Manager. Bruk en kortere video."
+          );
+        }
       })
     );
   }
 
   const out = {};
   for (const spec of specs) {
-    const result = rendered[spec.key];
-    if (!result.markup) throw new Error("Mangler markup for " + spec.key + " – kunne ikke bygge HTML5-pakken");
-    const clip = videos[spec.key] || null;
-    const videoBytes = clip ? clip.buffer.length : 0;
-
-    // The ceiling applies to the finished ZIP, so the photo only gets what is
-    // left after the fonts and the markup. A video comes on top: no video fits
-    // a 200 KB banner budget, and squeezing the still to make up for it would
-    // only ruin the frame people see first — so the budget is held against the
-    // rest of the package, and the video is reported on its own.
-    const maxBytes = budgetForSpec(spec);
-    let photoBudget = maxBytes ? Math.max(50 * 1024, maxBytes - overhead) : 0;
-    let zip = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const photo = await imageTools.preparePhoto(photoBuffer, spec.media, { zoom, maxBytes: photoBudget });
-      zip = await html5.buildCreativeZip({
-        spec,
-        markup: result.markup,
-        css,
-        fonts,
-        extras,
-        clickUrl,
-        title,
-        photo: { name: photoName, buffer: photo.buffer },
-        video: clip,
-      });
-      if (!maxBytes || zip.length - videoBytes <= maxBytes) break;
-      photoBudget = Math.max(40 * 1024, photoBudget - (zip.length - videoBytes - maxBytes) - 4 * 1024);
-    }
-    if (zip.length > CM360_MAX_ZIP_BYTES) {
-      throw new Error(
-        `HTML5-pakken for ${spec.name} ble ${(zip.length / 1048576).toFixed(1)} MB – over grensen på 9,5 MB i ` +
-          "Campaign Manager 360. Bruk en kortere eller roligere video."
-      );
-    }
+    const { zip, maxBytes, videoBytes = 0 } = parts[spec.key];
 
     const zipName = html5.creativeZipName(fileBase, fileStemFor(spec));
     await fsp.writeFile(path.join(htmlDir, zipName), zip);
@@ -810,16 +814,16 @@ async function buildHtmlPackages(params) {
     if (row) {
       row.htmlFile = zipName;
       row.htmlBytes = zip.length;
-      if (clip) {
-        // Judged against what Campaign Manager 360 accepts, not the banner
-        // budget, and the note says what the size is made of.
-        row.htmlLimitBytes = CM360_MAX_ZIP_BYTES;
+      if (videoBytes) {
+        // Judged against Ad Manager's 1 MB, not the banner budget, and the
+        // note says what the size is made of.
+        row.htmlLimitBytes = VIDEO_PACKAGE_MAX_BYTES;
         row.htmlNote =
           "med video (" +
-          (videoBytes / 1048576).toFixed(1).replace(".", ",") +
-          " MB)" +
+          Math.round(videoBytes / 1024) +
+          " KB)" +
           (maxBytes && zip.length > maxBytes
-            ? " – over " + Math.round(maxBytes / 1024) + " KB, men innenfor 9,5 MB i Campaign Manager 360"
+            ? " – over " + Math.round(maxBytes / 1024) + " KB, men under 1 MB-grensen i Google Ad Manager"
             : "");
       } else if (maxBytes && zip.length > maxBytes) {
         // An HTML5 creative has a floor the image export does not: two woff2

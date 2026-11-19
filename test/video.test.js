@@ -101,6 +101,22 @@ test("the read-me lists video.mp4 only for video packages", () => {
   assert.ok(!html5.READ_ME("a", "https://a.no/", entries).includes("video.mp4"));
 });
 
+test("extractedBytes counts every file the ZIP carries", () => {
+  const spec = formats.specsFor("norsktipping")[0];
+  const params = {
+    spec,
+    markup: '<div id="banner-root"></div>',
+    css: "",
+    fonts: [{ name: "a.woff2", buffer: Buffer.alloc(1000) }],
+    clickUrl: "https://a.no/",
+    title: "T",
+    photo: { name: "image.jpg", buffer: Buffer.alloc(5000) },
+  };
+  const without = html5.extractedBytes(params);
+  assert.ok(without > 6000);
+  assert.strictEqual(html5.extractedBytes({ ...params, video: { name: "video.mp4", buffer: Buffer.alloc(7000) } }), without + 7000);
+});
+
 test("ingest makes a short, silent, even-sized master; encodeForBox cuts each format", { skip: !HAS_FFMPEG }, async () => {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "abc-video-"));
   try {
@@ -154,11 +170,24 @@ test("ingest makes a short, silent, even-sized master; encodeForBox cuts each fo
         [["video", want.width, want.height]],
         spec.key
       );
-      // A 30-second clip stays far below Campaign Manager 360's 9.5 MB.
+      // Without a budget, a 30-second clip at the quality ceiling stays small.
       assert.ok(mp4.length < 4 * 1024 * 1024, spec.key + " is " + mp4.length + " bytes");
       // faststart: the index (moov) comes before the media (mdat).
       assert.ok(mp4.indexOf("moov") < mp4.indexOf("mdat"), spec.key + " faststart");
     }
+
+    // Under a byte budget every format fits it, even at the full 30 seconds.
+    for (const spec of formats.ORDER.flatMap((id) => formats.specsFor(id))) {
+      const budget = 800 * 1024;
+      const mp4 = await tools.encodeForBox(info.id, spec.media, { x: 50, y: 50, zoom: 0 }, { maxBytes: budget });
+      assert.ok(mp4.length <= budget, spec.key + " is " + mp4.length + " bytes, budget " + budget);
+      assert.ok(mp4.indexOf("moov") < mp4.indexOf("mdat"), spec.key + " faststart");
+    }
+    // A budget nothing can meet says so instead of handing over a broken file.
+    await assert.rejects(
+      tools.encodeForBox(info.id, formats.specsFor("houseads")[0].media, { x: 50, y: 50, zoom: 0 }, { maxBytes: 60 * 1024 }),
+      /kortere video/
+    );
 
     assert.strictEqual(await tools.master("../../etc/passwd"), null);
     assert.strictEqual(await tools.master("a".repeat(64)), null);
