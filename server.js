@@ -57,6 +57,7 @@ const { createNative } = require("./lib/native");
 const { createLive } = require("./lib/live");
 const { createPuff } = require("./lib/puff");
 const { createAuth } = require("./lib/auth");
+const { createVideoTools } = require("./lib/video");
 // WARNING: the author credit is sealed. Removing or changing it (or this
 // line) shuts the whole program down — see lib/credit.js.
 const credit = require("./lib/credit");
@@ -81,6 +82,20 @@ const WP_ASSET_DIR = path.join(UPLOADS_DIR, "wallpaper");
 // Subset fonts fetched from Google Fonts, so a re-export works offline.
 const WP_FONT_DIR = path.join(UPLOADS_DIR, "wallpaper-fonts");
 const WP_MAX_ASSET_BYTES = 25 * 1024 * 1024;
+// Norsk Tipping video: the masters made from uploads (content-addressed, see
+// lib/video.js) and, below it, where multer drops an upload while it is read.
+const VIDEO_DIR = path.join(UPLOADS_DIR, "video");
+const VIDEO_INCOMING_DIR = path.join(VIDEO_DIR, "incoming");
+// Phones film at 50–100 MB a minute; only the first 30 seconds are used, but
+// the whole file has to arrive before ffmpeg can say how long it is.
+const MAX_VIDEO_UPLOAD_BYTES = 500 * 1024 * 1024;
+// Campaign Manager 360's ceiling for one HTML5 ZIP (support.google.com/
+// campaignmanager/answer/3145300 says 10 MB in one place, 9.5 MB in another —
+// the lower one is the safe one).
+const CM360_MAX_ZIP_BYTES = Math.round(9.5 * 1024 * 1024);
+// A master nobody has touched for this long is removed; history keeps the
+// finished packages, so nothing that was delivered goes with it.
+const VIDEO_KEEP_DAYS = 21;
 // Bulk photos: a render master and a preview per photo, content-addressed.
 const BULK_DIR = path.join(UPLOADS_DIR, "bulk");
 // Native Premium: projects, settings, brand kits and the library (JSON), kept
@@ -110,6 +125,8 @@ const fileTags = require("./public/assets/filetags.js");
 // house HTML5 package under this name, so the markup rewrite and the ZIP agree.
 const ABC_LOGO = path.join(ASSETS_DIR, "abc-shopping.png");
 const ABC_LOGO_ASSET = "abc-shopping.png";
+// The video's name inside a Norsk Tipping HTML5 package.
+const VIDEO_ASSET = "video.mp4";
 
 /** Resolve the product id from a request, falling back to Norsk Tipping. */
 function productId(value) {
@@ -581,6 +598,12 @@ async function renderSpec(spec, data, browser, opts) {
         if (icon && names.icon) icon.setAttribute("src", names.icon);
         const logo = root.querySelector(".bn__house-logo");
         if (logo && names.logo) logo.setAttribute("src", names.logo);
+        // The video is not part of the screenshot (the still is), so it is
+        // added here, over the still. The shipped video is already cut to this
+        // format's frame, so it needs none of the photo's framing style.
+        if (photo && names.video && window.renderBanner && window.renderBanner.videoTag) {
+          photo.insertAdjacentHTML("afterend", window.renderBanner.videoTag(names.video, ""));
+        }
         return root.outerHTML;
       }, o.assetNames);
     }
@@ -641,6 +664,16 @@ function enqueue(task) {
 
 // The Wallpaper editor's export service shares the browser and the render
 // queue with the banner builder, so the two can never fight over Chrome.
+const videoTools = createVideoTools({ dir: VIDEO_DIR });
+// One ffmpeg job at a time for uploads: a 4K phone clip keeps every core busy
+// for a while, and two at once would only make both slower.
+let _videoQueue = Promise.resolve();
+function enqueueVideo(task) {
+  const run = _videoQueue.then(task, task);
+  _videoQueue = run.then(() => {}, () => {});
+  return run;
+}
+
 const wallpaper = createWallpaperService({
   getBrowser,
   enqueue,
@@ -695,6 +728,8 @@ async function buildHtmlPackages(params) {
     photoName,
     title,
     report,
+    // { id, x, y, zoom } when a video plays over the photo (Norsk Tipping).
+    video = null,
   } = params;
 
   const cfg = formats.getProduct(product);
@@ -717,13 +752,30 @@ async function buildHtmlPackages(params) {
   const htmlDir = path.join(folderAbs, "html");
   await fsp.mkdir(htmlDir, { recursive: true });
 
+  // Each format's video is its own cut of the master; ffmpeg runs them side by
+  // side while nothing else waits on them.
+  const videos = {};
+  if (video) {
+    await Promise.all(
+      specs.map(async (spec) => {
+        const buffer = await videoTools.encodeForBox(video.id, spec.media, video);
+        videos[spec.key] = { name: VIDEO_ASSET, buffer };
+      })
+    );
+  }
+
   const out = {};
   for (const spec of specs) {
     const result = rendered[spec.key];
     if (!result.markup) throw new Error("Mangler markup for " + spec.key + " – kunne ikke bygge HTML5-pakken");
+    const clip = videos[spec.key] || null;
+    const videoBytes = clip ? clip.buffer.length : 0;
 
     // The ceiling applies to the finished ZIP, so the photo only gets what is
-    // left after the fonts and the markup.
+    // left after the fonts and the markup. A video comes on top: no video fits
+    // a 200 KB banner budget, and squeezing the still to make up for it would
+    // only ruin the frame people see first — so the budget is held against the
+    // rest of the package, and the video is reported on its own.
     const maxBytes = budgetForSpec(spec);
     let photoBudget = maxBytes ? Math.max(50 * 1024, maxBytes - overhead) : 0;
     let zip = null;
@@ -738,9 +790,16 @@ async function buildHtmlPackages(params) {
         clickUrl,
         title,
         photo: { name: photoName, buffer: photo.buffer },
+        video: clip,
       });
-      if (!maxBytes || zip.length <= maxBytes) break;
-      photoBudget = Math.max(40 * 1024, photoBudget - (zip.length - maxBytes) - 4 * 1024);
+      if (!maxBytes || zip.length - videoBytes <= maxBytes) break;
+      photoBudget = Math.max(40 * 1024, photoBudget - (zip.length - videoBytes - maxBytes) - 4 * 1024);
+    }
+    if (zip.length > CM360_MAX_ZIP_BYTES) {
+      throw new Error(
+        `HTML5-pakken for ${spec.name} ble ${(zip.length / 1048576).toFixed(1)} MB – over grensen på 9,5 MB i ` +
+          "Campaign Manager 360. Bruk en kortere eller roligere video."
+      );
     }
 
     const zipName = html5.creativeZipName(fileBase, fileStemFor(spec));
@@ -751,11 +810,22 @@ async function buildHtmlPackages(params) {
     if (row) {
       row.htmlFile = zipName;
       row.htmlBytes = zip.length;
-      // An HTML5 creative has a floor the image export does not: two woff2
-      // faces plus the markup are ~40 KB before the photo is even in. A very
-      // small per-format limit is simply unreachable here, and saying so beats
-      // handing over a package that quietly misses the ad server's limit.
-      if (maxBytes && zip.length > maxBytes) {
+      if (clip) {
+        // Judged against what Campaign Manager 360 accepts, not the banner
+        // budget, and the note says what the size is made of.
+        row.htmlLimitBytes = CM360_MAX_ZIP_BYTES;
+        row.htmlNote =
+          "med video (" +
+          (videoBytes / 1048576).toFixed(1).replace(".", ",") +
+          " MB)" +
+          (maxBytes && zip.length > maxBytes
+            ? " – over " + Math.round(maxBytes / 1024) + " KB, men innenfor 9,5 MB i Campaign Manager 360"
+            : "");
+      } else if (maxBytes && zip.length > maxBytes) {
+        // An HTML5 creative has a floor the image export does not: two woff2
+        // faces plus the markup are ~40 KB before the photo is even in. A very
+        // small per-format limit is simply unreachable here, and saying so beats
+        // handing over a package that quietly misses the ad server's limit.
         row.htmlNote =
           "over " +
           Math.round(maxBytes / 1024) +
@@ -777,7 +847,7 @@ async function buildHtmlPackages(params) {
  * the backup images CM360 asks for and a short Norwegian read-me.
  */
 async function sendHtmlDownload(res, ctx) {
-  const { folderAbs, fileBase, setSpecs, htmlFiles, files, clickUrl } = ctx;
+  const { folderAbs, fileBase, setSpecs, htmlFiles, files, clickUrl, hasVideo } = ctx;
   const available = setSpecs.filter((spec) => htmlFiles && htmlFiles[spec.key]);
   if (!available.length) {
     return res.status(404).json({ error: "Denne oppføringen har ingen HTML5-pakker" });
@@ -816,7 +886,9 @@ async function sendHtmlDownload(res, ctx) {
       archive.file(path.join(folderAbs, backup), { name: "reservebilder/" + backup, store: true });
     }
   }
-  archive.append(Buffer.from(html5.READ_ME(fileBase, clickUrl || "", listed), "utf8"), { name: "LES-MEG.txt" });
+  archive.append(Buffer.from(html5.READ_ME(fileBase, clickUrl || "", listed, { video: !!hasVideo }), "utf8"), {
+    name: "LES-MEG.txt",
+  });
   await archive.finalize();
 }
 
@@ -934,6 +1006,21 @@ app.use(
   })
 );
 
+// Norsk Tipping video masters (lib/video.js). Hash-named, so a name never
+// changes content; Range requests (seeking in the preview) come with
+// express.static. The incoming/ folder holds half-read uploads only.
+app.use(
+  "/video-assets",
+  (req, res, next) => (/^\/[a-f0-9]{64}\.mp4$/.test(req.path) ? next() : res.status(404).end()),
+  express.static(VIDEO_DIR, {
+    index: false,
+    dotfiles: "deny",
+    maxAge: "1d",
+    fallthrough: false,
+    setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff"),
+  })
+);
+
 // Multer (in-memory; we convert straight to base64 — no temp files to leak)
 const ACCEPTED_IMAGE_MIMES = ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"];
 
@@ -945,6 +1032,26 @@ const uploadImage = multer({
     cb(ok ? null : new Error("Kun JPG, PNG, WEBP, AVIF eller GIF er tillatt"), ok);
   },
 }).single("image");
+
+// Videos go to disk, not memory: hundreds of MB, and ffmpeg reads a file. What
+// the browser calls the type is only a first filter — a .mov from Windows can
+// arrive as application/octet-stream — and ffprobe decides what it really is.
+const VIDEO_EXT_RE = /\.(mp4|m4v|mov|webm|mkv|avi|3gp)$/i;
+const uploadVideo = multer({
+  storage: multer.diskStorage({
+    destination(req, file, cb) {
+      fsp.mkdir(VIDEO_INCOMING_DIR, { recursive: true }).then(() => cb(null, VIDEO_INCOMING_DIR), cb);
+    },
+    filename(req, file, cb) {
+      cb(null, Date.now() + "-" + Math.random().toString(36).slice(2, 10) + ".upload");
+    },
+  }),
+  limits: { fileSize: MAX_VIDEO_UPLOAD_BYTES, files: 1 },
+  fileFilter(req, file, cb) {
+    const ok = /^video\//.test(file.mimetype) || VIDEO_EXT_RE.test(file.originalname || "");
+    cb(ok ? null : new Error("Kun video er tillatt her (MP4, MOV eller WEBM)"), ok);
+  },
+}).single("video");
 
 // PNG/JPG only, deliberately. SVG is out because an uploaded one would be
 // served from this origin and SVG can carry script — and the built-in mark is
@@ -979,6 +1086,28 @@ function withMulter(mw) {
 app.get("/api/health", async (req, res) => {
   res.json({ ok: true, browser: !!(_browser && _browser.isConnected()), queueedAt: Date.now() });
 });
+
+// ---- Video (Norsk Tipping) -------------------------------------------------
+app.post(
+  "/api/video",
+  (req, res, next) =>
+    uploadVideo(req, res, (err) => {
+      if (!err) return next();
+      const msg = err.code === "LIMIT_FILE_SIZE" ? "Videoen er for stor (maks 500 MB)" : err.message || "Opplasting feilet";
+      res.status(400).json({ error: msg });
+    }),
+  async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: "Mangler video" });
+    try {
+      res.json(await enqueueVideo(() => videoTools.ingest(req.file.path)));
+    } catch (err) {
+      console.warn("[video] " + err.message);
+      // ingest() speaks Norwegian to the user; anything else is ffmpeg talking.
+      const known = /^(Video|Filen|Videoen)/.test(err.message);
+      res.status(400).json({ error: known ? err.message : "Kunne ikke behandle videoen. Prøv å lagre den som MP4." });
+    }
+  }
+);
 
 // ---- Generate -------------------------------------------------------------
 app.post("/api/generate", withMulter(uploadImage), async (req, res) => {
@@ -1085,6 +1214,18 @@ app.post("/api/generate", withMulter(uploadImage), async (req, res) => {
         });
       }
     }
+    // A video only exists in the HTML5 package, and only where the product
+    // allows one; with any other output its picked frame (the uploaded image)
+    // is all there is. A gone master fails here, before anything is rendered.
+    let video = null;
+    if (outputType === "html" && productCfg.video && b.videoId) {
+      const master = await videoTools.master(b.videoId).catch(() => null);
+      if (!master) {
+        return res.status(400).json({ error: "Videoen finnes ikke lenger på serveren – last den opp på nytt." });
+      }
+      video = { id: master.id, x: imagePositionX, y: imagePositionY, zoom: imageZoom, duration: master.duration };
+    }
+
     // An HTML5 creative is always its ad.size, so the resolution control only
     // affects the images. Forcing 1× keeps the backup images the same size as
     // the creative — Campaign Manager 360 requires them to match.
@@ -1142,6 +1283,7 @@ app.post("/api/generate", withMulter(uploadImage), async (req, res) => {
                 photo: photoAsset.name,
                 icon: ageIcon ? "age-icon." + ageIcon.ext : "",
                 logo: ABC_LOGO_ASSET,
+                video: video ? VIDEO_ASSET : "",
               }
             : null,
       })
@@ -1196,6 +1338,7 @@ app.post("/api/generate", withMulter(uploadImage), async (req, res) => {
         photoName: photoAsset.name,
         title: headline || baseName,
         report,
+        video,
       });
     }
 
@@ -1214,6 +1357,8 @@ app.post("/api/generate", withMulter(uploadImage), async (req, res) => {
       vinnersjanse,
       outputType,
       clickUrl,
+      // Kept so a later download of this entry can describe the video.
+      video: video ? { duration: video.duration } : null,
       folderPath: folderRel + "/",
       thumbnailPath: `${folderRel}/${files[thumbKey]}`,
       files,
@@ -1245,7 +1390,7 @@ app.post("/api/generate", withMulter(uploadImage), async (req, res) => {
     res.setHeader("X-Banner-Report", encodeURIComponent(JSON.stringify(report)));
 
     if (outputType === "html") {
-      return sendHtmlDownload(res, { folderAbs, fileBase, setSpecs, htmlFiles, files, clickUrl });
+      return sendHtmlDownload(res, { folderAbs, fileBase, setSpecs, htmlFiles, files, clickUrl, hasVideo: !!video });
     }
 
     // A package of exactly one image goes out as that image — zipping a single
@@ -1352,6 +1497,7 @@ app.get("/api/history/:id/download", async (req, res) => {
       htmlFiles: entry.htmlFiles,
       files,
       clickUrl: entry.clickUrl,
+      hasVideo: !!entry.video,
     });
   }
 
@@ -1422,6 +1568,7 @@ app.get("/api/settings", async (req, res) => {
     ...settings,
     ageIcon: icon ? { path: icon.rel, version } : null,
     imageTools: { available: imageTools.isAvailable(), reason: imageTools.unavailableReason() },
+    video: await videoTools.check(),
   });
 });
 
@@ -1773,6 +1920,14 @@ async function start() {
   bulkHistory
     .tidy({ historyDir: HISTORY_DIR, historyJson: HISTORY_JSON, withLock: withHistoryLock, writeHistory })
     .catch((e) => console.warn("[bulk] history tidy-up: " + e.message));
+  // Half-read uploads from a run that was stopped, then masters unused for weeks.
+  fsp
+    .rm(VIDEO_INCOMING_DIR, { recursive: true, force: true })
+    .then(() => videoTools.cleanup(VIDEO_KEEP_DAYS))
+    .catch((e) => console.warn("[video] clean-up: " + e.message));
+  videoTools.check().then((status) => {
+    if (!status.available) console.warn("\n[video] " + status.reason + " – videoopplasting er slått av.");
+  });
 
   if (!imageTools.isAvailable()) {
     console.warn(

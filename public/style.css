@@ -466,6 +466,41 @@ body {
 .filemeta { flex: 1; min-width: 0; }
 .filemeta__name { display: block; font-weight: var(--weight-medium); font-size: var(--text-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filemeta__size { font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-tertiary); }
+/* Norsk Tipping video: a tag that says it is a video, and the upload bar. */
+.filemeta__kind {
+  flex: none;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+  border: 1px solid var(--color-primary-border);
+  color: var(--color-primary-strong);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.filemeta__progress {
+  display: block;
+  height: 4px;
+  margin-top: var(--space-2);
+  border-radius: 2px;
+  background: var(--color-border);
+  overflow: hidden;
+}
+.filemeta__progress[hidden] { display: none; }
+.filemeta__progress > span {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--color-primary);
+  transition: width 0.2s linear;
+}
+/* ffmpeg gives no progress, so the full bar breathes while it works. */
+.filemeta__progress.is-working > span { animation: filemeta-working 1.2s ease-in-out infinite alternate; }
+@keyframes filemeta-working { from { opacity: 1; } to { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .filemeta__progress.is-working > span { animation: none; }
+}
 
 /* ---------------------------- URL fetch row ----------------------------- */
 .urlrow { margin-top: var(--space-3); }

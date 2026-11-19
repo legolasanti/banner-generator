@@ -44,6 +44,18 @@
     imageDataUrl: null,
     imageBlob: null,
     imageName: "bilde.png",
+    // Norsk Tipping video: the master the server made ({ id, url, duration,
+    // … }, see lib/video.js) — the still above is a frame picked from it.
+    video: null,
+    videoName: "",
+    videoSize: 0,
+    videoTime: 0,
+    videoGrabber: null,
+    // The upload in flight ({ abort }), and whether one is running at all.
+    videoUpload: null,
+    videoBusy: false,
+    // From /api/settings: can this server make video at all (ffmpeg present)?
+    videoStatus: null,
     posX: 50,
     posY: 50,
     zoom: 0,
@@ -80,6 +92,9 @@
   // ---- product helpers -----------------------------------------------------
   const productCfg = () => F.getProduct(state.product);
   const productSpecs = () => F.specsFor(state.product);
+  // A video is loaded AND the open product plays it (only Norsk Tipping does;
+  // elsewhere its still is simply the photo).
+  const videoActive = () => !!state.video && !!productCfg().video;
   const hlKey = (type) => state.product + ":" + type;
   const getHl = (type) => {
     const v = state.hl[hlKey(type)];
@@ -184,6 +199,16 @@
   };
 
   const IMAGE_MIME_RE = /^image\/(jpeg|png|webp|avif|gif)$/;
+  // With a video loaded, what each choice does with it.
+  const VIDEO_OUTPUT_NOTES = {
+    image: "Bilde-nedlastingen bruker stillbildet fra videoen. Velg HTML5 for å få med selve videoen.",
+    html:
+      "Videoen spilles uten lyd og i loop over stillbildet, kuttet til hvert format. " +
+      "Pakken blir større enn uten video (typisk 0,5–2,5 MB per format) – Campaign Manager 360 tar opptil 9,5 MB.",
+  };
+  const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/avif,image/gif";
+  const VIDEO_ACCEPT = "video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.m4v,.mov,.webm";
+  const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
   // A banner at least this wide takes a preview row of its own.
   const WIDE_PREVIEW = 700;
 
@@ -205,6 +230,16 @@
     dropzoneFile: $("#dropzoneFile"),
     fileName: $("#fileName"),
     fileSize: $("#fileSize"),
+    fileKind: $("#fileKind"),
+    fileProgress: $("#fileProgress"),
+    fileProgressBar: $("#fileProgressBar"),
+    mediaTitle: $("#mediaTitle"),
+    dropzoneLead: $("#dropzoneLead"),
+    dropzoneVideoHint: $("#dropzoneVideoHint"),
+    videoField: $("#videoField"),
+    videoTime: $("#videoTime"),
+    videoTimeOut: $("#videoTimeOut"),
+    videoNote: $("#videoNote"),
     removeImage: $("#removeImage"),
     imageUrl: $("#imageUrl"),
     imageUrlError: $("#imageUrlError"),
@@ -403,6 +438,9 @@
       // obligations; the server enforces the same rule on the real render.
       hideAgeBadge: !cfg.ageBadge,
       imageDataUrl: state.imageDataUrl,
+      // The preview shows what the download will be: the video only plays in
+      // an HTML5 package, so a Bilde download previews the still.
+      videoUrl: videoActive() && state.outputType === "html" ? state.video.url : "",
       placeholderUrl: "assets/placeholder.svg",
       imagePositionX: state.posX,
       imagePositionY: state.posY,
@@ -429,7 +467,7 @@
   function renderPreviews() {
     const data = buildData();
     productSpecs().forEach((spec) => {
-      window.renderBanner(el.previews[spec.type], spec.type, data);
+      window.BannerVideo.render(el.previews[spec.type], spec.type, data);
     });
     scheduleHeadlineCheck();
   }
@@ -726,6 +764,7 @@
     }
 
     applyCropFrame();
+    applyMediaWording();
     updateBudgetNote();
     buildPreviewCards();
     buildSizeSliders();
@@ -870,7 +909,9 @@
   // Shared by both upload and URL-fetch: store the image (as a blob, so the
   // generate request works identically for both paths) and reveal the cropper.
   // A new photo starts a new banner — see resetForm().
-  function applyImage(blob, dataUrl, name, size) {
+  function applyImage(blob, dataUrl, name, size, fromVideo) {
+    // A new photo replaces a video too; only the video's own still keeps it.
+    if (!fromVideo) dropVideo();
     state.imageBlob = blob;
     state.imageDataUrl = dataUrl;
     state.imageName = name || "bilde.png";
@@ -889,8 +930,17 @@
 
   function handleFile(file) {
     if (!file) return;
+    if (window.BannerVideo && window.BannerVideo.isVideoFile(file)) {
+      handleVideo(file);
+      return;
+    }
     if (!IMAGE_MIME_RE.test(file.type)) {
-      toast("Kun JPG, PNG, WEBP, AVIF eller GIF er tillatt", "err");
+      toast(
+        productCfg().video
+          ? "Kun bilde (JPG, PNG, WEBP, AVIF, GIF) eller video (MP4, MOV, WEBM) er tillatt"
+          : "Kun JPG, PNG, WEBP, AVIF eller GIF er tillatt",
+        "err"
+      );
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
@@ -960,6 +1010,7 @@
   // Removing the photo ends the banner it belonged to, so the form goes back to
   // its starting state — same as loading a new one (see resetForm).
   function clearImage() {
+    dropVideo();
     state.imageBlob = null;
     state.imageDataUrl = null;
     el.fileInput.value = "";
@@ -974,14 +1025,196 @@
     resetForm();
   }
 
+  // -------- video (Norsk Tipping) ------------------------------------------
+  /** "0:07", "1:30" — for the length of a video. */
+  function formatClock(seconds) {
+    const total = Math.round(seconds);
+    return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+  }
+
+  /** "2,4 s" — for a point in a video. */
+  function formatSeconds(seconds) {
+    return (Math.round(seconds * 10) / 10).toFixed(1).replace(".", ",") + " s";
+  }
+
+  /**
+   * Say what the media field takes in the open product: Norsk Tipping a photo
+   * or a video, the others a photo. With a video loaded, also which parts of it
+   * apply here.
+   */
+  function applyMediaWording() {
+    const takesVideo = !!productCfg().video;
+    el.mediaTitle.textContent = takesVideo ? "Bilde eller video" : "Bilde";
+    el.dropzoneLead.textContent = takesVideo ? "Dra og slipp bilde eller video her" : "Dra og slipp bilde her";
+    el.dropzone.setAttribute("aria-label", takesVideo ? "Last opp bilde eller video" : "Last opp bilde");
+    el.dropzoneVideoHint.hidden = !takesVideo;
+    el.fileInput.accept = takesVideo ? IMAGE_ACCEPT + "," + VIDEO_ACCEPT : IMAGE_ACCEPT;
+    // The still is the photo in every product, so its picker stays; the note
+    // says where the video itself does not play.
+    el.videoField.hidden = !state.video;
+    el.fileKind.hidden = !state.video && !state.videoBusy;
+    el.outputTypeNote.textContent = outputTypeNote();
+    updateVideoNote();
+  }
+
+  function updateVideoNote() {
+    if (!state.video) {
+      el.videoNote.textContent = "";
+      return;
+    }
+    const v = state.video;
+    let text = v.trimmed
+      ? "Videoen er " + formatClock(v.sourceDuration) + " lang – de første " + v.maxSeconds + " sekundene brukes."
+      : "";
+    if (!productCfg().video) text = "Video spilles bare i Norsk Tipping. Her brukes stillbildet som bilde.";
+    else if (state.outputType !== "html") {
+      text = (text ? text + " " : "") + "Velg HTML5 under Nedlasting for at videoen skal spilles i annonsen.";
+    }
+    el.videoNote.textContent = text;
+    el.videoNote.hidden = !text;
+  }
+
+  /** Progress in the file row while a video uploads and ffmpeg works on it. */
+  function showVideoProgress(fraction, phase) {
+    el.fileProgress.hidden = false;
+    el.fileProgress.classList.toggle("is-working", phase === "processing");
+    el.fileProgressBar.style.width = Math.round(fraction * 100) + "%";
+    el.fileSize.textContent =
+      phase === "processing"
+        ? "Behandler videoen … dette kan ta et halvt minutt"
+        : "Laster opp " + Math.round(fraction * 100) + " % av " + formatBytes(state.videoSize);
+  }
+
+  /** Forget the video (and any upload of one); the still, if any, stays. */
+  function dropVideo() {
+    if (state.videoUpload) state.videoUpload.abort();
+    state.videoUpload = null;
+    state.videoBusy = false;
+    if (state.videoGrabber) state.videoGrabber.destroy();
+    state.videoGrabber = null;
+    state.video = null;
+    el.fileProgress.hidden = true;
+    el.fileKind.hidden = true;
+    el.videoField.hidden = true;
+  }
+
+  function handleVideo(file) {
+    if (!productCfg().video) {
+      toast("Video kan bare brukes i Norsk Tipping. Last opp et bilde her.", "err");
+      return;
+    }
+    if (state.videoStatus && !state.videoStatus.available) {
+      toast("Video er ikke tilgjengelig: " + state.videoStatus.reason + ".", "err");
+      return;
+    }
+    if (file.size > MAX_VIDEO_BYTES) {
+      toast("Videoen er for stor (maks 500 MB)", "err");
+      return;
+    }
+    // A new video is a new banner, same as a new photo — clear the old one
+    // out of the form now, so nothing of it is generated while this uploads.
+    if (state.imageDataUrl) clearImage();
+    else dropVideo();
+    state.videoBusy = true;
+    state.videoName = file.name || "video.mp4";
+    state.videoSize = file.size;
+    el.fileName.textContent = state.videoName;
+    el.fileKind.hidden = false;
+    el.dropzoneEmpty.hidden = true;
+    el.dropzoneFile.hidden = false;
+    showVideoProgress(0, "upload");
+    setLoading(false);
+
+    const job = window.BannerVideo.upload(file, showVideoProgress);
+    state.videoUpload = job;
+    job.promise
+      .then((info) => {
+        if (state.videoUpload !== job) return null; // replaced or removed meanwhile
+        return startFromVideo(info, job).then(() => {
+          toast("Videoen er klar – velg stillbildet under", "ok", "video");
+        });
+      })
+      .catch((err) => {
+        if (state.videoUpload !== job || err.aborted) return;
+        clearImage();
+        toast(err.message || "Kunne ikke laste opp videoen", "err", "video");
+      });
+  }
+
+  /** The master is ready: pick a first still, then hand it to the builder. */
+  async function startFromVideo(info, job) {
+    const grabber = window.BannerVideo.frameGrabber(info.url);
+    // Not the very first frame — that is often black or a fade — but early
+    // enough to be what the video opens on.
+    const t = Math.round(Math.min(1, info.duration / 3) * 10) / 10;
+    let frame;
+    try {
+      await grabber.ready;
+      frame = await grabber.grab(t);
+    } catch (err) {
+      grabber.destroy();
+      throw err;
+    }
+    if (state.videoUpload !== job) {
+      grabber.destroy();
+      return; // removed or replaced while the frame was being made
+    }
+    applyImage(frame.blob, frame.dataUrl, stillName(), state.videoSize, true);
+    state.video = info;
+    state.videoGrabber = grabber;
+    state.videoUpload = null;
+    state.videoBusy = false;
+    state.videoTime = t;
+    el.fileProgress.hidden = true;
+    el.fileName.textContent = state.videoName;
+    el.fileSize.textContent =
+      formatBytes(state.videoSize) + " · " + formatClock(Math.min(info.sourceDuration, info.duration)) +
+      (info.trimmed ? " (kuttet fra " + formatClock(info.sourceDuration) + ")" : "");
+    el.videoTime.max = String(Math.max(0.1, Math.floor((info.duration - 0.05) * 10) / 10));
+    el.videoTime.value = String(t);
+    el.videoTimeOut.textContent = formatSeconds(t);
+    // The video only plays in HTML5, so that is what a video upload is for.
+    state.outputType = "html";
+    segmentedSet(el.outputType, "html");
+    applyOutputType();
+    applyMediaWording();
+    renderPreviews();
+  }
+
+  function stillName() {
+    return (state.videoName.replace(/\.[^.]+$/, "") || "video") + "-stillbilde.jpg";
+  }
+
+  /** Slider moved: make the frame at that point the still. */
+  function onVideoTime() {
+    if (!state.videoGrabber) return;
+    const t = Number(el.videoTime.value) || 0;
+    state.videoTime = t;
+    el.videoTimeOut.textContent = formatSeconds(t);
+    const grabber = state.videoGrabber;
+    grabber
+      .grab(t)
+      .then((frame) => {
+        if (state.videoGrabber !== grabber) return;
+        state.imageBlob = frame.blob;
+        state.imageDataUrl = frame.dataUrl;
+        state.imageName = stillName();
+        el.cropImg.src = frame.dataUrl;
+        renderPreviews();
+      })
+      .catch((err) => toast(err.message || "Kunne ikke lage stillbilde", "err", "video"));
+  }
+
   function initUpload() {
+    el.videoTime.addEventListener("input", onVideoTime);
     el.dropzone.addEventListener("click", (e) => {
       if (e.target.closest("#removeImage")) return;
-      if (state.imageDataUrl) return; // don't reopen picker when a file is loaded
+      // Don't reopen the picker when a file is loaded or a video is on its way.
+      if (state.imageDataUrl || state.videoBusy) return;
       el.fileInput.click();
     });
     el.dropzone.addEventListener("keydown", (e) => {
-      if ((e.key === "Enter" || e.key === " ") && !state.imageDataUrl) {
+      if ((e.key === "Enter" || e.key === " ") && !state.imageDataUrl && !state.videoBusy) {
         e.preventDefault();
         el.fileInput.click();
       }
@@ -1333,6 +1566,10 @@
 
   // Image vs HTML5 changes what is produced, what the button says, and whether
   // a landing-page URL is required.
+  function outputTypeNote() {
+    return (videoActive() ? VIDEO_OUTPUT_NOTES[state.outputType] : OUTPUT_TYPE_NOTES[state.outputType]) || "";
+  }
+
   function applyOutputType() {
     const isHtml = state.outputType === "html";
     el.clickUrlField.hidden = !isHtml;
@@ -1340,7 +1577,7 @@
     // has nothing to act on — and the backup images have to stay at 1× to match
     // what Campaign Manager 360 expects.
     if (el.resolutionGroup) el.resolutionGroup.hidden = isHtml;
-    el.outputTypeNote.textContent = OUTPUT_TYPE_NOTES[state.outputType] || "";
+    el.outputTypeNote.textContent = outputTypeNote();
     updateFilenamePreview();
     // Never clear the spinner out from under a generation that is still running.
     if (!el.generateBtn.classList.contains("is-loading")) setLoading(false);
@@ -1351,6 +1588,11 @@
       state.outputType = val === "html" ? "html" : "image";
       hideResult();
       applyOutputType();
+      // The preview plays the video only for HTML5.
+      if (state.video) {
+        updateVideoNote();
+        renderPreviews();
+      }
     });
     el.clickUrl.addEventListener("input", () => {
       hideResult();
@@ -1482,6 +1724,7 @@
 
   /** What stops a run right now, in words for the hint under the button. */
   function generateBlocker() {
+    if (state.videoBusy) return "Venter på videoen – den lastes opp og behandles.";
     if (!state.imageDataUrl) return "Last opp et bilde eller hent det fra en lenke først.";
     if (state.outputType === "html") {
       if (!el.clickUrl.value.trim()) return "HTML5 trenger en klikk-lenke: fyll inn landingssiden under Nedlasting.";
@@ -1535,8 +1778,10 @@
       name.className = "result__file-name";
       name.textContent = (asHtml ? row.htmlFile : row.file) || row.label;
 
+      // A package with video is held to Campaign Manager 360's limit instead.
+      const limit = asHtml && row.htmlLimitBytes ? row.htmlLimitBytes : row.limitBytes;
       const size = document.createElement("span");
-      size.className = "result__file-size" + (isOverBudget(bytes, row.limitBytes) ? " is-over" : "");
+      size.className = "result__file-size" + (isOverBudget(bytes, limit) ? " is-over" : "");
       size.textContent = formatBytes(bytes);
 
       li.appendChild(name);
@@ -1549,7 +1794,7 @@
         note.textContent = noteText;
         li.appendChild(note);
       }
-      if (noteText || isOverBudget(bytes, row.limitBytes)) needsLook = true;
+      if (noteText || isOverBudget(bytes, limit)) needsLook = true;
       el.resultFiles.appendChild(li);
     });
     return needsLook;
@@ -1643,6 +1888,9 @@
     fd.append("downloadSet", downloadSet);
     fd.append("outputType", outputType);
     fd.append("clickUrl", el.clickUrl.value.trim());
+    // The still above is the photo either way; the video rides along only where
+    // it plays (the server applies the same rule).
+    if (videoActive() && outputType === "html") fd.append("videoId", state.video.id);
 
     try {
       const res = await fetch("/api/generate", { method: "POST", body: fd });
@@ -2309,6 +2557,7 @@
       if (!s || !s.gamePresets) return;
       state.settings = s;
       state.ageIcon = s.ageIcon || null;
+      state.videoStatus = s.video || null;
       // The size limit and the extra-sharpness pass both need sharp. Say so
       // plainly rather than quietly producing 1 MB files.
       if (s.imageTools && !s.imageTools.available) {

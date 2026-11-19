@@ -32,6 +32,13 @@ De regulerte plasseringene: 18+/Hjelpelinjen-merket og vinnersjanse-stripen.
 | **Mobil**      | 320 × 400  | Mobil-annonse       |
 | **Nyhetsgrid** | 190 × 190  | Nyhetsgrid på forsiden |
 
+**Video.** Opplastingsfeltet tar også video (MP4, MOV, WEBM; opptil 500 MB, de
+første 30 sekundene brukes, lyden fjernes). I en **HTML5**-nedlasting spilles
+den uten lyd og i loop over et stillbilde du velger fra den, kuttet til
+bildeområdet i hvert format, så pakkene blir omtrent 0,5–2,5 MB (Campaign
+Manager 360 tar opptil 9,5 MB). I en **Bilde**-nedlasting er stillbildet
+bildet. Krever ffmpeg, se Krav.
+
 ### NT Live (dynamisk HTML5 for Norsk Tipping)
 
 De samme fire Norsk Tipping-størrelsene, men annonsen bestemmer innholdet selv når
@@ -504,6 +511,10 @@ byggeverktøy. Den er bevisst satt opp som *valgfri*: skulle den mislykkes, går
 `npm install` likevel gjennom og appen virker fortsatt — den faller bare tilbake
 til vanlig rendring, slår av størrelsesgrensen og sier fra ved oppstart og i
 Innstillinger.
+
+**ffmpeg** trengs bare for video i Norsk Tipping. På macOS: `brew install
+ffmpeg`. Uten den virker alt annet, og opplastingsfeltet sier at video ikke er
+tilgjengelig.
 
 > **Viktig:** etter at du har installert Node, **avslutt Terminal helt (Cmd + Q)
 > og åpne den på nytt.** Ny PATH gjelder først i en ny terminaløkt — dette er den

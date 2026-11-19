@@ -155,6 +155,9 @@
       // The five yes/no questions whose answers end the filename
       // (assets/filetags.js), so Ad Manager reports can be split on them.
       fileTags: true,
+      // A video may stand in for the photo: it plays in the HTML5 package, and
+      // a frame picked from it is the photo everywhere else (lib/video.js).
+      video: true,
       brandLabelDefault: "NORSK TIPPING",
       // Download packages, in the order they appear in the UI.
       sets: [

@@ -221,8 +221,10 @@
 
               <!-- 1 · Bilde ------------------------------------------------ -->
               <section class="fgroup">
-                <h3 class="fgroup__title"><span class="fgroup__step">1</span>Bilde</h3>
+                <h3 class="fgroup__title"><span class="fgroup__step">1</span><span id="mediaTitle">Bilde</span></h3>
               <div class="field">
+                <!-- Norsk Tipping also takes a video here; app.js sets the
+                     accepted types and the wording per product. -->
                 <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Last opp bilde">
                   <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" hidden />
                   <div class="dropzone__empty" id="dropzoneEmpty">
@@ -231,13 +233,16 @@
                       <polyline points="17 8 12 3 7 8" />
                       <line x1="12" y1="3" x2="12" y2="15" />
                     </svg>
-                    <p><strong>Dra og slipp bilde her</strong><br />eller klikk for å laste opp</p>
+                    <p><strong id="dropzoneLead">Dra og slipp bilde her</strong><br />eller klikk for å laste opp</p>
                     <span class="dropzone__hint">JPG · PNG · WEBP · AVIF · GIF — maks 10 MB</span>
+                    <span class="dropzone__hint" id="dropzoneVideoHint" hidden>Video: MP4 · MOV · WEBM — maks 500 MB, inntil 30 sek brukes</span>
                   </div>
                   <div class="dropzone__file" id="dropzoneFile" hidden>
+                    <span class="filemeta__kind" id="fileKind" hidden>Video</span>
                     <div class="filemeta">
                       <span class="filemeta__name" id="fileName">bilde.jpg</span>
-                      <span class="filemeta__size" id="fileSize">—</span>
+                      <span class="filemeta__size" id="fileSize" aria-live="polite">—</span>
+                      <span class="filemeta__progress" id="fileProgress" hidden><span id="fileProgressBar"></span></span>
                     </div>
                     <button type="button" class="btn-ghost btn-sm" id="removeImage">Fjern</button>
                   </div>
@@ -253,6 +258,21 @@
                   </div>
                   <p class="field__error" id="imageUrlError" role="alert" hidden></p>
                 </div>
+              </div>
+
+              <!-- Video only: which frame is the still. The still shows until
+                   the video plays, is the backup image Campaign Manager 360
+                   asks for, and is the whole picture in a Bilde download. -->
+              <div class="field" id="videoField" hidden>
+                <label class="field__label" for="videoTime">
+                  Stillbilde fra videoen <span class="field__hint">vises før videoen starter og i Bilde-nedlasting</span>
+                </label>
+                <div class="slider">
+                  <span class="slider__name" aria-hidden="true">Tid</span>
+                  <input type="range" id="videoTime" min="0" max="1" step="0.1" value="0" aria-describedby="videoNote" />
+                  <output id="videoTimeOut" for="videoTime">0,0 s</output>
+                </div>
+                <p class="field__preview" id="videoNote"></p>
               </div>
 
               <!-- Crop / reposition -->
@@ -755,6 +775,7 @@
     <script src="puff/stage.js"></script>
     <script src="puff/panel.js"></script>
     <script src="puff/main.js"></script>
+    <script src="assets/video-frame.js"></script>
     <script src="app.js"></script>
     <script src="/shared/session.js"></script>
   

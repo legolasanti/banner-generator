@@ -49,7 +49,28 @@
       "object-position:" + x + "% " + y + "%;" +
       "transform:scale(" + scale + ");" +
       "transform-origin:" + x + "% " + y + "%;";
-    return '<img class="bn__img" alt="" src="' + src + '" style="' + style + '">';
+    var img = '<img class="bn__img" alt="" src="' + src + '" style="' + style + '">';
+    // A video plays over the still: the still is what shows until the video
+    // runs (and stays if it never does), and it is the frame the PNG/JPEG and
+    // the backup images are made from. Same framing as the photo here, since
+    // the preview plays the whole master; the HTML5 package ships a video cut
+    // to the frame already and drops the style (see server.js renderSpec).
+    if (data.videoUrl) img += videoTag(data.videoUrl, style);
+    return img;
+  }
+
+  // The one place the video element is spelled out, used by the preview and by
+  // the HTML5 package. Muted + playsinline is what lets a browser autoplay it
+  // inline (iOS refuses otherwise); no controls, so a click is the ad's click.
+  // Starting it (and showing it only once it plays) is the page's job: the
+  // package's VIDEO_START (lib/html5.js), the preview's BannerVideo.render().
+  function videoTag(src, style) {
+    return (
+      '<video class="bn__video" src="' + escapeHtml(src) + '"' +
+      (style ? ' style="' + style + '"' : "") +
+      ' muted autoplay loop playsinline webkit-playsinline preload="auto"' +
+      ' disablepictureinpicture disableremoteplayback aria-hidden="true"></video>'
+    );
   }
 
   // Norsk Tipping brand mark, inlined so the badge needs no asset request and
@@ -358,6 +379,7 @@
   global.renderBanner = renderBanner;
   // expose helpers for potential reuse/testing
   global.renderBanner.escapeHtml = escapeHtml;
+  global.renderBanner.videoTag = videoTag;
   // The pieces NT Live (live.js) composes its slides from, so the regulated
   // furniture on a dynamic creative is the very same markup as on a static one.
   global.renderBanner.parts = {

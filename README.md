@@ -32,6 +32,13 @@ The regulated placements: 18+/Hjelpelinjen mark and a Vinnersjanse strip.
 | **Mobile**    | 320 × 400  | Mobile ad            |
 | **Nyhetsgrid**| 190 × 190  | Front-page news grid |
 
+**Video.** The upload field also takes a video (MP4, MOV, WEBM; up to 500 MB,
+the first 30 seconds are used, sound is removed). In an **HTML5** download it
+plays muted and on a loop over a still you pick from it, cut to each format's
+photo area, so the packages grow to roughly 0.5–2.5 MB (Campaign Manager 360
+accepts up to 9.5 MB). In a **Bilde** download the still is the photo. Needs
+ffmpeg, see Requirements.
+
 ### NT Live (dynamic HTML5 for Norsk Tipping)
 
 The same four Norsk Tipping sizes, but the creative decides its own content when
@@ -524,6 +531,10 @@ tools. It is an *optional* dependency on purpose: if it ever fails to install,
 `npm install` still succeeds and the app still runs — it just falls back to
 plain rendering, turns off the size limit, and says so on startup and in
 Settings.
+
+**ffmpeg** is needed only for video in the Norsk Tipping builder. On macOS:
+`brew install ffmpeg`. Without it everything else works, and the upload field
+says video is unavailable.
 
 > **Important:** after installing Node, **fully quit Terminal (Cmd + Q) and open
 > it again.** A new PATH only takes effect in a new terminal session — this is

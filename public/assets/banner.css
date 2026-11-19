@@ -107,6 +107,24 @@
   object-position: 50% 50%;
 }
 
+/* Video over the still (Norsk Tipping, HTML5). Hidden until it really plays —
+   see startVideo() in banner.js — so the still shows meanwhile, and for good
+   if autoplay is refused. It sits before the badges in the markup, so they
+   stay on top. pointer-events: the whole creative is one click-through. */
+.bn__video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+  pointer-events: none;
+}
+.bn__video.is-playing { opacity: 1; }
+
 /* --------------------------- Overlay badges ------------------------------ */
 .bn__badge {
   position: absolute;
