@@ -272,6 +272,8 @@
   function imageSections(el, track) {
     var spec = store.boardSpec();
     var info = h("p.wp-note");
+    // Storformat's wording: the source has fewer pixels than it is shown at.
+    var lowRes = h("p.wp-note.is-warn", { hidden: true });
     // Shown when another picture lies on top of this one — the usual reason
     // an edit to an image seems to do nothing.
     var coverNote = h("p.wp-note.is-warn", { hidden: true }, h("span"),
@@ -285,8 +287,8 @@
       info.textContent = e.natW
         ? "Original " + e.natW + "×" + e.natH + " px" + (ratio ? " · " + ratio.toFixed(1).replace(".", ",") + "× skarphet" : "")
         : "";
-      info.classList.toggle("is-warn", ratio > 0 && ratio < 0.8);
-      if (ratio > 0 && ratio < 0.8) info.textContent += " – forstørret, kan bli uskarpt";
+      lowRes.textContent = scale > 1.05 ? "Lav oppløsning: forstørres " + Math.round(scale * 100) + " % i annonsen og kan bli uskarp." : "";
+      lowRes.hidden = !lowRes.textContent;
       var cover = WPE.preflight.coveredBy(e, store.elements());
       coverNote.hidden = !cover;
       if (cover) coverNote.firstChild.textContent = "Bildet ligger bak «" + Doc.displayName(cover) + "» og synes ikke – endringer her vises derfor ikke. ";
@@ -298,7 +300,10 @@
       var file = replaceInput.files[0];
       replaceInput.value = "";
       if (!file) return;
-      WPE.assets.upload(file).then(function (a) {
+      var e = first();
+      // The progress box sits over the picture being replaced.
+      var going = e ? WPE.assets.uploadOnto(file, { x: e.x, y: e.y, w: e.w, h: e.h }) : WPE.assets.upload(file);
+      going.then(function (a) {
         store.checkpoint();
         set({ asset: a.id, natW: a.width, natH: a.height, opaque: !!a.opaque });
       }).catch(function (err) { WPE.toast(err.message, "err"); });
@@ -327,6 +332,7 @@
     );
     var crop = [
       info,
+      lowRes,
       coverNote,
       actions,
       C.row("Utsnitt", track(C.seg({

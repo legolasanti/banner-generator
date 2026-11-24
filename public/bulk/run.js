@@ -51,7 +51,7 @@
     var o = state.output;
     var type = o.type === "html" ? "html" : o.format;
     dom.typeSeg = seg(
-      [["png", "PNG"], ["jpeg", "JPEG"], ["auto", "Auto", "Minste fil som ser bra ut"], ["html", "HTML5", "Campaign Manager 360"]],
+      [["png", "PNG"], ["jpeg", "JPEG"], ["auto", "Auto", "Minste fil som ser bra ut"], ["html", "HTML5", "Google Ad Manager"]],
       type,
       function (v) {
         if (v === "html") setOutput({ type: "html" });

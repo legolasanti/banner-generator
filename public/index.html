@@ -90,10 +90,17 @@
             </div>
           </header>
 
+          <!-- Work in progress that survived a reload (each builder keeps its
+               draft in localStorage); filled in app.js, hidden when none. -->
+          <section class="home__resume" id="homeResume" aria-labelledby="home-resume" hidden>
+            <h2 class="home__resume-title" id="home-resume">Fortsett der du slapp</h2>
+            <div class="home__resume-list" id="homeResumeList"></div>
+          </section>
+
           <section class="home__group" aria-labelledby="home-banners">
             <div class="home__grouphead">
               <h2 class="home__grouptitle" id="home-banners">Bannere</h2>
-              <p class="home__groupdesc">Ett bilde og én overskrift blir alle størrelsene – som bilde eller HTML5 til Campaign Manager 360.</p>
+              <p class="home__groupdesc">Ett bilde og én overskrift blir alle størrelsene – som bilde eller HTML5 til Google Ad Manager.</p>
             </div>
             <div class="home__grid home__grid--3">
               <a class="tool" href="#/norsktipping">
@@ -139,7 +146,7 @@
                 <span class="tool__body">
                   <span class="tool__title">NT Live</span>
                   <span class="tool__desc">Én HTML5-annonse som viser dagens kamper fra et Google-regneark – og oppdaterer seg selv hver dag.</span>
-                  <span class="tool__meta"><span class="badge badge--success">Dynamisk</span><span class="badge">HTML5 · CM360</span></span>
+                  <span class="tool__meta"><span class="badge badge--success">Dynamisk</span><span class="badge">HTML5 · Ad Manager</span></span>
                 </span>
                 <span class="tool__arrow" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span>
               </a>
@@ -230,7 +237,11 @@
               <!-- 1 · Bilde ------------------------------------------------ -->
               <section class="fgroup">
                 <h3 class="fgroup__title"><span class="fgroup__step">1</span><span id="mediaTitle">Bilde</span></h3>
-              <div class="field">
+              <!-- Empty: a drop zone and a link field. With a file: the media
+                   card below (thumbnail, file info, crop sliders), same as the
+                   Storformat and Artikkelpuff. Files can also be dropped straight
+                   onto a photo in the previews. -->
+              <div class="field" id="mediaEmpty">
                 <!-- Every product also takes a video here; app.js sets the
                      accepted types and the wording per product. -->
                 <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Last opp bilde">
@@ -244,15 +255,6 @@
                     <p><strong id="dropzoneLead">Dra og slipp bilde her</strong><br />eller klikk for å laste opp</p>
                     <span class="dropzone__hint">JPG · PNG · WEBP · AVIF · GIF — maks 10 MB</span>
                     <span class="dropzone__hint" id="dropzoneVideoHint" hidden>Video: MP4 · MOV · WEBM — maks 500 MB, inntil 30 sek brukes</span>
-                  </div>
-                  <div class="dropzone__file" id="dropzoneFile" hidden>
-                    <span class="filemeta__kind" id="fileKind" hidden>Video</span>
-                    <div class="filemeta">
-                      <span class="filemeta__name" id="fileName">bilde.jpg</span>
-                      <span class="filemeta__size" id="fileSize" aria-live="polite">—</span>
-                      <span class="filemeta__progress" id="fileProgress" hidden><span id="fileProgressBar"></span></span>
-                    </div>
-                    <button type="button" class="btn-ghost btn-sm" id="removeImage">Fjern</button>
                   </div>
                 </div>
                 <div class="urlrow">
@@ -268,51 +270,57 @@
                 </div>
               </div>
 
-              <!-- Video only: which frame is the still. The still shows until
-                   the video plays, is the backup image Campaign Manager 360
-                   asks for, and is the whole picture in a Bilde download. -->
-              <div class="field" id="videoField" hidden>
-                <label class="field__label" for="videoTime">
-                  Stillbilde fra videoen <span class="field__hint">vises før videoen starter og i Bilde-nedlasting</span>
-                </label>
-                <div class="slider">
-                  <span class="slider__name" aria-hidden="true">Tid</span>
-                  <input type="range" id="videoTime" min="0" max="1" step="0.1" value="0" aria-describedby="videoNote" />
-                  <output id="videoTimeOut" for="videoTime">0,0 s</output>
-                </div>
-                <p class="field__preview" id="videoNote"></p>
-              </div>
-
-              <!-- Crop / reposition -->
-              <div class="field" id="cropField" hidden>
-                <label class="field__label">
-                  Juster bildeposisjon <span class="field__hint">dra bildet for å beskjære</span>
-                </label>
-                <div class="crop" id="crop">
-                  <div class="crop__frame" id="cropFrame" title="Dra for å flytte">
-                    <img id="cropImg" alt="" draggable="false" />
-                    <span class="crop__tag">Dra for å beskjære</span>
-                    <span class="crop__ratio">Bildeområde · 580×355</span>
+              <article class="pu-slot bm-card" id="mediaCard" hidden>
+                <div class="pu-slot__top">
+                  <button type="button" class="pu-slot__thumb bm-card__thumb" id="mediaThumb" title="Bytt fil" aria-label="Bytt fil">
+                    <img class="pu-slot__img" id="cropImg" alt="" draggable="false" />
+                    <span class="pu-slot__kind" id="fileKind" hidden>Video</span>
+                  </button>
+                  <div class="pu-slot__body">
+                    <span class="bm-card__name" id="fileName">bilde.jpg</span>
+                    <span class="pu-slot__file" id="fileSize" aria-live="polite">—</span>
+                    <span class="filemeta__progress" id="fileProgress" hidden><span id="fileProgressBar"></span></span>
+                    <div class="pu-slot__actions">
+                      <button type="button" class="btn-ghost btn-sm" id="swapImage">Bytt fil</button>
+                      <button type="button" class="btn-ghost btn-sm is-danger" id="removeImage">Fjern</button>
+                    </div>
                   </div>
                 </div>
-                <div class="sliders">
-                  <div class="slider">
-                    <label class="slider__name" for="zoom">Zoom</label>
+                <!-- One crop for every format: the same spot of the photo stays
+                     in view in each of them. Dragging a photo in the previews
+                     moves these sliders too. -->
+                <div class="pu-slot__controls" id="cropField" hidden>
+                  <label class="pu-slider" id="zoomRow">
+                    <span class="pu-slider__name">Zoom</span>
                     <input type="range" id="zoom" min="0" max="30" value="0" />
-                    <output id="zoomOut" for="zoom">0%</output>
-                  </div>
-                  <div class="slider">
-                    <label class="slider__name" for="posX">Vannrett</label>
+                    <output class="pu-slider__out" id="zoomOut" for="zoom">0 %</output>
+                  </label>
+                  <label class="pu-slider" id="posXRow">
+                    <span class="pu-slider__name">Vannrett</span>
                     <input type="range" id="posX" min="0" max="100" value="50" />
-                    <output id="posXOut" for="posX">50%</output>
-                  </div>
-                  <div class="slider">
-                    <label class="slider__name" for="posY">Loddrett</label>
+                    <output class="pu-slider__out" id="posXOut" for="posX">50 %</output>
+                  </label>
+                  <label class="pu-slider" id="posYRow">
+                    <span class="pu-slider__name">Loddrett</span>
                     <input type="range" id="posY" min="0" max="100" value="50" />
-                    <output id="posYOut" for="posY">50%</output>
+                    <output class="pu-slider__out" id="posYOut" for="posY">50 %</output>
+                  </label>
+                  <!-- Video only: which frame is the still. The still shows until
+                       the video plays, is the backup image, and is the whole
+                       picture in a Bilde download. -->
+                  <label class="pu-slider" id="videoField" hidden title="Bildet som vises før videoen starter, og i Bilde-nedlasting">
+                    <span class="pu-slider__name">Stillbilde</span>
+                    <input type="range" id="videoTime" min="0" max="1" step="0.1" value="0" aria-describedby="videoNote" />
+                    <output class="pu-slider__out" id="videoTimeOut" for="videoTime">0,0 s</output>
+                  </label>
+                  <div class="pu-slot__row">
+                    <span class="field__help">Dra i forhåndsvisningen, bruk piltastene eller knip for å zoome.</span>
+                    <button type="button" class="btn-ghost btn-sm" id="resetCrop">Nullstill utsnitt</button>
                   </div>
                 </div>
-              </div>
+                <p class="pu-slot__warn" id="lowResWarn" hidden></p>
+                <p class="field__preview" id="videoNote" hidden></p>
+              </article>
               </section>
 
               <!-- 2 · Tekst ------------------------------------------------ -->
@@ -326,7 +334,7 @@
                 <textarea id="headline" rows="3" maxlength="120" aria-describedby="headlineWarn" placeholder="F.eks. Jonny vant 42 millioner – slik har han brukt pengene"></textarea>
                 <!-- Filled from the rendered previews: which formats cut the
                      headline off (see checkHeadlineFit in app.js). -->
-                <p class="field__warn" id="headlineWarn" aria-live="polite" hidden></p>
+                <p class="pu-fit" id="headlineWarn" aria-live="polite"></p>
               </div>
 
               <!-- Ingress, Merkevare and «Les mer» are shown by formats.js
@@ -487,7 +495,7 @@
                   </button>
                   <button type="button" class="seg choice__opt" data-val="html">
                     <span class="choice__title">HTML5</span>
-                    <span class="choice__desc">Opplastingsklar ZIP til Campaign Manager 360</span>
+                    <span class="choice__desc">Opplastingsklar ZIP til Google Ad Manager</span>
                   </button>
                 </div>
                 <span class="field__preview" id="outputTypeNote"></span>
@@ -508,7 +516,7 @@
                 </div>
                 <p class="field__error" id="clickUrlError" aria-live="polite" hidden></p>
                 <span class="field__preview" id="clickUrlHelp">
-                  Legges inn som <code>clickTag</code>. Campaign Manager 360 bytter den ut med sin egen
+                  Legges inn som <code>clickTag</code>. Google Ad Manager bytter den ut med sin egen
                   sporingslenke når annonsen kjører.
                 </span>
               </div>
@@ -555,12 +563,15 @@
           <div class="panel previews">
             <div class="previews__head">
               <h2>Forhåndsvisning</h2>
-              <span class="previews__note">Oppdateres mens du skriver — likt sluttresultatet</span>
+              <span class="previews__note" id="previewsNote">Oppdateres mens du skriver — likt sluttresultatet</span>
             </div>
             <div class="previews__body">
               <!-- One card per format of the selected product, built in app.js
                    from formats.js. -->
               <div class="previews__list" id="previewsList"></div>
+              <!-- What each format is made of, like the Storformat's list:
+                   size, photo area, headline face and size. Filled in app.js. -->
+              <table class="bm-spec" id="previewSpec" aria-label="Mål per format"></table>
             </div>
           </div>
         </div>
@@ -594,9 +605,11 @@
           <header class="page-head">
             <div class="page-head__text">
               <h1 class="page-head__title">Historikk</h1>
-              <p class="page-head__desc">De siste 30 pakkene som er laget her – last ned på nytt eller slett. Wallpaper, NT Live og Artikkelpuff kan også åpnes igjen i editoren.</p>
+              <p class="page-head__desc">De siste 30 pakkene som er laget her – last ned på nytt eller slett. Alt som har «Åpne i editoren», kan endres og lages på nytt.</p>
             </div>
           </header>
+          <!-- One chip per tool that has something here, with a count; built in app.js. -->
+          <div class="history__filters" id="historyFilters" role="group" aria-label="Vis bare fra ett verktøy" hidden></div>
           <div class="history__grid" id="historyGrid"></div>
           <div class="empty-state" id="historyEmpty" hidden>
             <span class="empty-state__icon" aria-hidden="true">
@@ -657,6 +670,16 @@
                 <input type="file" id="iconInput" accept="image/png,image/jpeg" hidden />
               </label>
               <button type="button" class="btn-ghost btn-sm" id="resetIcon" hidden>Bruk standard</button>
+            </div>
+          </div>
+          <!-- Live: the real Norsk Tipping Mobil banner with the texts and mark
+               above, drawn by the same renderer as the files (app.js). -->
+          <div class="field">
+            <span class="field__label">Slik blir det <span class="field__hint">Mobil 320×400 · oppdateres mens du skriver</span></span>
+            <div class="set-preview">
+              <div class="preview-stage" style="--w: 320; --h: 400; --scale: 0.75">
+                <div class="preview-scaler"><div class="bn" id="setPreview"></div></div>
+              </div>
             </div>
           </div>
         </section>
@@ -792,6 +815,8 @@
     <script src="ntstor/panel.js"></script>
     <script src="ntstor/main.js"></script>
     <script src="assets/video-frame.js"></script>
+    <script src="builder/crop.js"></script>
+    <script src="builder/stage.js"></script>
     <script src="app.js"></script>
     <script src="/shared/session.js"></script>
   

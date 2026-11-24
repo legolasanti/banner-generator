@@ -146,6 +146,59 @@
     return lines.length - 1;
   }
 
+  // ---- crop maths for the row editor -------------------------------------
+  // A banner shows its photo like CSS object-fit: cover + object-position
+  // x% y%, then scaled by (1 + zoom/100) about that same point (banner.js
+  // mediaImg). Seen from the frame that is a cover photo k times larger
+  // placed at x% of its overflow, so the overflow below is what a focus
+  // change of 100 % moves the photo by in that format.
+  var MAX_ZOOM = 30;
+  var MIN_ROOM_PX = 1; // less overflow than this: the axis cannot move
+  var FALLBACK_PCT_PER_PX = 0.25; // drag rate on an axis this format cannot move
+
+  /**
+   * Overflow of the photo past the frame, in banner px, per axis.
+   * @param {number} iw @param {number} ih  the photo's size (any scale, only the shape counts)
+   * @param {number} bw @param {number} bh  the photo area in the banner
+   * @param {number} zoom  0–30
+   * @returns {{x: number, y: number, scale: number}} scale: photo px → banner px
+   */
+  function cropRoom(iw, ih, bw, bh, zoom) {
+    if (!iw || !ih || !bw || !bh) return { x: 0, y: 0, scale: 0 };
+    var s = Math.max(bw / iw, bh / ih) * (1 + clampZoom(zoom) / 100);
+    return { x: Math.max(0, iw * s - bw), y: Math.max(0, ih * s - bh), scale: s };
+  }
+
+  /**
+   * How far the focus point moves (in percent) for a drag of `deltaPx` banner
+   * px, so the photo follows the pointer: dragging right moves the photo
+   * right, which is a smaller focus percentage. With no overflow on that
+   * axis the photo cannot move in this format; a fixed rate still moves the
+   * shared focus point for the formats that can.
+   */
+  function dragToFocus(deltaPx, roomPx) {
+    if (roomPx >= MIN_ROOM_PX) return (-deltaPx * 100) / roomPx;
+    return -deltaPx * FALLBACK_PCT_PER_PX;
+  }
+
+  function clampPct(v) {
+    return Math.max(0, Math.min(100, Math.round(v * 10) / 10));
+  }
+  function clampZoom(v) {
+    var n = Number(v);
+    if (!isFinite(n)) n = 0;
+    return Math.max(0, Math.min(MAX_ZOOM, Math.round(n * 10) / 10));
+  }
+
+  BULK.crop = {
+    MAX_ZOOM: MAX_ZOOM,
+    MIN_ROOM_PX: MIN_ROOM_PX,
+    room: cropRoom,
+    dragToFocus: dragToFocus,
+    clampPct: clampPct,
+    clampZoom: clampZoom,
+  };
+
   BULK.ui = {
     seg: seg,
     icon: icon,

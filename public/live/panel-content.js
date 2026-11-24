@@ -58,55 +58,143 @@
       ], { desc: "Oppdateres hvert sekund i annonsen, i norsk tid." })
     );
 
-    // Fallback poster: headline, text and photo.
+    // Fallback poster: headline, text and photo — the Storformat media card:
+    // thumbnail, file info, Bytt fil / Fjern, read progress and a warning
+    // when the photo is enlarged in the largest format.
     var file = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/avif,image/gif", hidden: true });
-    var drop = h("button.lv-drop", { type: "button" });
-    function paintDrop() {
-      drop.innerHTML = "";
-      drop.classList.toggle("has-image", !!state.fallbackImage);
-      if (state.fallbackImage) {
-        drop.appendChild(h("img.lv-drop__img", { src: state.fallbackImage, alt: "Reservebildet" }));
-        drop.appendChild(h("span.lv-drop__over", null, icon("upload", 15), "Bytt bilde"));
-      } else {
-        drop.appendChild(h("span.lv-drop__icon", null, icon("image", 20)));
-        drop.appendChild(h("span.lv-drop__text", null, h("b", null, "Slipp et bilde her"), h("span", null, "eller klikk for å velge · JPG, PNG, WEBP")));
-      }
-      clear.hidden = !state.fallbackImage;
-    }
-    var clear = form.button("Fjern bildet", { kind: "quiet", size: "sm", icon: "trash", onClick: function () {
-      app.patch({ fallbackImage: "" });
+    var drop = h("button.lv-drop", { type: "button" },
+      h("span.lv-drop__icon", null, icon("image", 20)),
+      h("span.lv-drop__text", null, h("b", null, "Slipp et bilde her"), h("span", null, "eller klikk for å velge · JPG, PNG, WEBP"))
+    );
+    var thumbImg = h("img.lv-media__img", { alt: "" });
+    var thumb = h("button.lv-media__thumb", { type: "button", title: "Bytt fil", "aria-label": "Bytt reservebildet" }, thumbImg);
+    var fileLine = h("span.lv-media__file");
+    var swap = form.button("Bytt fil", { kind: "quiet", size: "sm", icon: "upload", onClick: function () { file.click(); } });
+    var clear = form.button("Fjern", { kind: "quiet", size: "sm", icon: "trash", onClick: function () {
+      reading++;
+      setBusy(null);
+      app.patch({ fallbackImage: "", fallbackName: "" });
       if (state.design.defaultMedia === "bilde") app.setDesign("defaultMedia", "gradient");
-      paintDrop();
+      paintMedia();
     } });
+    var card = h("div.lv-media__card", null, thumb, h("div.lv-media__body", null, fileLine, h("div.lv-actions", null, swap, clear)));
+    var bar = h("span.lv-media__bar");
+    var busyLabel = h("span.lv-media__label");
+    var busyBox = h("div.lv-media__busy", { role: "status" }, busyLabel, h("span.lv-media__track", null, bar));
+    var warn = h("p.lv-media__warn", { hidden: true });
+    var media = h("div.lv-media", null, drop, card, busyBox);
+    var dims = { src: "", w: 0, h: 0 };
+    var reading = 0;
+
+    function setBusy(progress) {
+      var on = progress != null;
+      media.classList.toggle("is-busy", on);
+      busyBox.hidden = !on;
+      if (on) {
+        var pct = Math.round(Math.max(0.04, progress) * 100);
+        bar.style.width = pct + "%";
+        busyLabel.textContent = "Laster inn … " + Math.round(progress * 100) + " %";
+      }
+    }
+
+    /** Bytes behind a base64 data URL. */
+    function dataUrlBytes(url) {
+      var comma = url.indexOf(",");
+      var b64 = url.length - comma - 1;
+      return Math.floor((b64 * 3) / 4) - (/==$/.test(url) ? 2 : /=$/.test(url) ? 1 : 0);
+    }
+
+    /** Pixel size of the current image, measured once per image. */
+    function measure(src, done) {
+      if (dims.src === src) return done();
+      var probe = new Image();
+      probe.onload = function () {
+        dims = { src: src, w: probe.naturalWidth, h: probe.naturalHeight };
+        done();
+      };
+      probe.onerror = function () { dims = { src: src, w: 0, h: 0 }; done(); };
+      probe.src = src;
+    }
+
+    /** Enlarged in the largest format's photo area (the image covers it)? */
+    function paintWarn() {
+      var box = app.preview && app.preview.largestMedia ? app.preview.largestMedia() : null;
+      var k = box && dims.w && dims.h ? Math.max(box.w / dims.w, box.h / dims.h) : 0;
+      warn.textContent = state.fallbackImage && k > 1.05
+        ? "Lav oppløsning: forstørres " + Math.round(k * 100) + " % i " + box.name + " (" + box.w + "×" + box.h + ") og kan bli uskarp."
+        : "";
+      warn.hidden = !warn.textContent;
+    }
+
+    function paintMedia() {
+      var src = state.fallbackImage;
+      media.classList.toggle("has-image", !!src);
+      drop.hidden = !!src;
+      card.hidden = !src;
+      if (!src) {
+        thumbImg.removeAttribute("src");
+        paintWarn();
+        return;
+      }
+      if (thumbImg.getAttribute("src") !== src) thumbImg.setAttribute("src", src);
+      measure(src, function () {
+        if (state.fallbackImage !== src) return;
+        var fmt = window.PUFF && window.PUFF.media ? window.PUFF.media.formatBytes : function () { return ""; };
+        fileLine.textContent = [state.fallbackName || "Reservebilde", dims.w && dims.h ? dims.w + "×" + dims.h : "", fmt(dataUrlBytes(src))].filter(Boolean).join(" · ");
+        fileLine.title = fileLine.textContent;
+        paintWarn();
+      });
+    }
+
     function readFile(f) {
       if (!f) return;
       if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(f.type)) return app.toast("Reservebildet må være JPG, PNG, WEBP, AVIF eller GIF", "err");
       if (f.size > MAX_FALLBACK_BYTES) return app.toast("Reservebildet er for stort (maks 9 MB)", "err");
+      var token = ++reading;
       var reader = new FileReader();
+      setBusy(0);
+      reader.onprogress = function (e) {
+        if (token === reading && e.lengthComputable) setBusy(e.loaded / e.total);
+      };
+      reader.onerror = function () {
+        if (token !== reading) return;
+        setBusy(null);
+        app.toast("Kunne ikke lese bildet – prøv en annen fil", "err");
+      };
       reader.onload = function () {
-        app.patch({ fallbackImage: String(reader.result || "") });
-        paintDrop();
+        if (token !== reading) return;
+        setBusy(null);
+        app.patch({ fallbackImage: String(reader.result || ""), fallbackName: f.name });
+        paintMedia();
         app.toast("Reservebildet er lagt inn", "ok");
       };
       reader.readAsDataURL(f);
     }
     drop.addEventListener("click", function () { file.click(); });
+    thumb.addEventListener("click", function () { file.click(); });
     file.addEventListener("change", function () { readFile(file.files && file.files[0]); file.value = ""; });
     ["dragenter", "dragover"].forEach(function (ev) {
-      drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("is-over"); });
+      media.addEventListener(ev, function (e) { e.preventDefault(); media.classList.add("is-over"); });
     });
-    ["dragleave", "drop"].forEach(function (ev) {
-      drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove("is-over"); });
+    media.addEventListener("dragleave", function (e) {
+      if (!media.contains(e.relatedTarget)) media.classList.remove("is-over");
     });
-    drop.addEventListener("drop", function (e) { readFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
-    paintDrop();
+    media.addEventListener("drop", function (e) {
+      e.preventDefault();
+      media.classList.remove("is-over");
+      readFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+    });
+    // A new template (or format set) changes the photo areas: check again.
+    app.on("config", function () { requestAnimationFrame(paintWarn); });
+    setBusy(null);
+    paintMedia();
 
     var showFallback = form.button("Vis reserveplakaten", { kind: "quiet", size: "sm", icon: "eye", onClick: function () { if (app.preview) app.preview.showFallback(); } });
     root.appendChild(
       form.card("Reserveplakat", [
         form.field("Overskrift", form.text({ value: d.fallbackHeadline, maxLength: 90, onChange: function (v) { app.setDesign("fallbackHeadline", v); } })),
         form.field("Tekst", form.text({ value: d.fallbackText, maxLength: 90, onChange: function (v) { app.setDesign("fallbackText", v); } })),
-        form.field("Bilde", h("div.lv-stack.lv-stack--tight", null, drop, file, h("div.lv-actions", null, clear)), "Brukes på reserveplakaten, og for kampene uten bilde når «Reservebildet» er valgt under Design. Pakkes alltid inn."),
+        form.field("Bilde", h("div.lv-stack.lv-stack--tight", null, media, file, warn), "Brukes på reserveplakaten, og for kampene uten bilde når «Reservebildet» er valgt under Design. Pakkes alltid inn."),
       ], { desc: "Når arket ikke har kamper i dag (eller de neste dagene du velger).", action: showFallback })
     );
 

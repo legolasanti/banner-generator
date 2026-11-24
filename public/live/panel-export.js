@@ -47,7 +47,7 @@
     root.appendChild(
       form.card("Pakken", [
         form.field("Filnavn", form.text({ value: state.filename, placeholder: slug(state.name) || "oddsen-cl-uke43", maxLength: 80, onChange: function (v) { app.patch({ filename: v }, true); paintName(); } }), null, { aside: namePreview }),
-        form.field("Klikk-lenke (clickTag)", form.text({ type: "url", value: state.clickUrl, placeholder: "https://www.norsk-tipping.no/…", onChange: function (v) { app.patch({ clickUrl: v.trim() }); } }), "Landingssiden Campaign Manager 360 sporer og kan overstyre."),
+        form.field("Klikk-lenke (clickTag)", form.text({ type: "url", value: state.clickUrl, placeholder: "https://www.norsk-tipping.no/…", onChange: function (v) { app.patch({ clickUrl: v.trim() }); } }), "Landingssiden Google Ad Manager sporer og kan overstyre."),
       ], { desc: "Navnet på filene og siden annonsen åpner." })
     );
 
@@ -56,8 +56,8 @@
       exitNote.innerHTML = "";
       exitNote.appendChild(
         state.design.exitMode === "row"
-          ? form.note("warn", "Kampens egen lenke går utenom klikksporingen i Campaign Manager 360. Trenger dere sporing på alle klikk: velg «Alltid clickTag», eller legg sporingslenker i Lenke-kolonnen.")
-          : form.note("ok", "Alle klikk går til clickTag og spores av Campaign Manager 360.")
+          ? form.note("warn", "Kampens egen lenke går utenom klikksporingen i Google Ad Manager. Trenger dere sporing på alle klikk: velg «Alltid clickTag», eller legg sporingslenker i Lenke-kolonnen.")
+          : form.note("ok", "Alle klikk går til clickTag og spores av Google Ad Manager.")
       );
     }
     paintExit();
@@ -66,7 +66,7 @@
         form.seg({
           value: d.exitMode,
           block: true,
-          items: [["row", "Kampens lenke", "Lenken fra arket når den finnes, ellers clickTag"], ["clicktag", "Alltid clickTag", "Alle klikk spores av Campaign Manager 360"]],
+          items: [["row", "Kampens lenke", "Lenken fra arket når den finnes, ellers clickTag"], ["clicktag", "Alltid clickTag", "Alle klikk spores av Google Ad Manager"]],
           onChange: function (v) { app.setDesign("exitMode", v); paintExit(); },
         }),
         exitNote,

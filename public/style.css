@@ -531,42 +531,6 @@ body {
 .colorpick input[type="color"]::-moz-color-swatch { border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); }
 .colorpick__hex { font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-text-secondary); text-transform: uppercase; }
 
-/* ------------------------------- Crop ----------------------------------- */
-.crop { display: flex; justify-content: center; }
-.crop__frame {
-  position: relative;
-  /* Framed to the IMAGE AREA the photo is actually cropped into, so what is
-     framed here is what gets cropped. Set from formats.js per product (see
-     applyCropFrame in app.js) — the ratio below is only the Norsk Tipping
-     Desktop starting value. */
-  width: 100%;
-  aspect-ratio: 580 / 355;
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  background: var(--color-surface-sunken);
-  cursor: grab;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
-  user-select: none;
-}
-.crop__frame:active { cursor: grabbing; }
-.crop__frame img {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  object-fit: cover; object-position: 50% 50%;
-  pointer-events: none;
-}
-.crop__tag {
-  position: absolute; top: var(--space-2); left: 50%; transform: translateX(-50%);
-  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: var(--text-xs); font-weight: var(--weight-medium);
-  padding: var(--space-1) var(--space-2); border-radius: var(--radius-full); pointer-events: none;
-  opacity: 0; transition: opacity var(--duration) var(--ease);
-}
-.crop__frame:hover .crop__tag { opacity: 1; }
-.crop__ratio {
-  position: absolute; bottom: var(--space-2); right: var(--space-2);
-  background: rgba(255, 255, 255, 0.9); color: var(--color-text-secondary);
-  font-family: var(--font-mono); font-size: var(--text-2xs); padding: 2px var(--space-1-5); border-radius: var(--radius-xs); pointer-events: none;
-}
-
 .sliders { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
 .slider { display: flex; align-items: center; gap: var(--space-3); }
 .slider__name { width: 104px; flex: none; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-text-secondary); }
@@ -771,6 +735,7 @@ body {
   box-shadow: 0 6px 20px rgba(18, 22, 10, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.05);
 }
 .preview-scaler {
+  position: relative;
   transform: scale(var(--scale));
   transform-origin: top left;
   width: calc(var(--w) * 1px);
@@ -951,3 +916,84 @@ body {
   .topbar { height: auto; flex-wrap: wrap; padding: var(--space-2) var(--space-4); }
   .tabs { order: 3; margin: 0; width: 100%; overflow-x: auto; }
 }
+
+/* ------------------- Builder: Storformat-style media -------------------- */
+/* The media card reuses the Artikkelpuff/Storformat card (puff-ui.css). */
+.bm-card__thumb { padding: 0; border: 0; font: inherit; cursor: pointer; }
+.bm-card__thumb:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.bm-card__name { font-size: var(--text-md); font-weight: var(--weight-bold); color: var(--color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm-card .pu-slot__file { font-family: var(--font-mono); font-size: var(--text-2xs); }
+.bm-card .field__preview { margin: var(--space-2) 0 0; }
+.bm-card .field__preview[hidden] { display: none; }
+.bm-card .filemeta__progress { margin-top: var(--space-1); }
+
+/* The photo layer on each preview (builder/stage.js, .ns-hit look). */
+.bm-hit { z-index: 2; }
+.bm-hit[hidden] { display: none; }
+.ns-hit__track.is-working .ns-hit__bar { animation: filemeta-working 1.2s ease-in-out infinite alternate; }
+.previews__body.is-drop { box-shadow: inset 0 0 0 3px var(--color-primary); }
+@media (prefers-reduced-motion: reduce) {
+  .ns-hit__track.is-working .ns-hit__bar { animation: none; }
+}
+
+/* Pakke: a drawing of the formats in each package, to scale. */
+.bm-sizes { display: inline-flex; align-items: flex-end; justify-content: center; gap: 3px; height: 26px; margin-bottom: var(--space-1); }
+.bm-sizes i {
+  display: block;
+  border-radius: 1.5px;
+  background: var(--color-surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--color-text-tertiary);
+}
+#downloadSet .seg.is-active .bm-sizes i { background: var(--color-primary-soft); box-shadow: inset 0 0 0 1.5px var(--color-primary); }
+
+/* Measurements under the previews, in the Storformat's list style. */
+.bm-spec { align-self: center; border-collapse: collapse; font-size: var(--text-xs); }
+.bm-spec:empty { display: none; }
+.bm-spec th, .bm-spec td { padding: var(--space-1) var(--space-3); text-align: left; white-space: nowrap; }
+.bm-spec thead th { color: var(--color-text-tertiary); font-weight: var(--weight-medium); border-bottom: 1px solid var(--color-border); }
+.bm-spec tbody th { color: var(--color-text-secondary); font-weight: var(--weight-medium); }
+.bm-spec td { font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+@container previews (max-width: 520px) {
+  .bm-spec th, .bm-spec td { padding-inline: var(--space-1-5); white-space: normal; }
+}
+
+/* Historikk: one chip per tool, like the Wallpaper template filter. */
+.history__filters { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-5); }
+.history__filters[hidden] { display: none; }
+.history__chip-n { font: var(--weight-medium) var(--text-2xs) var(--font-mono); color: var(--color-text-tertiary); }
+.chip.is-active .history__chip-n { color: var(--color-primary); }
+
+/* Oversikt: unfinished work in this browser, one row per builder. */
+.home__resume { margin-bottom: var(--space-8); }
+.home__resume[hidden] { display: none; }
+.home__resume-title { margin-bottom: var(--space-3); font-size: var(--text-xl); font-weight: var(--weight-heavy); }
+.home__resume-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+@media (max-width: 900px) { .home__resume-list { grid-template-columns: minmax(0, 1fr); } }
+.resume {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: "tool go" "text go";
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-primary-border);
+  border-left: 3px solid var(--color-primary);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: inherit;
+  text-decoration: none;
+  box-shadow: var(--shadow-xs);
+  transition: box-shadow var(--duration) var(--ease), border-color var(--duration) var(--ease);
+}
+.resume:hover { box-shadow: var(--shadow-sm); border-color: var(--color-primary); }
+.resume:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.resume__tool { grid-area: tool; font-size: var(--text-xs); font-weight: var(--weight-bold); color: var(--color-primary-strong); }
+.resume__text { grid-area: text; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); color: var(--color-text-secondary); }
+.resume__go { grid-area: go; font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--color-primary-strong); }
+.resume__go::after { content: " →"; }
+
+/* Innstillinger: the live mark preview. */
+.set-preview { display: flex; justify-content: center; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--color-surface-subtle); border: 1px solid var(--color-border); }
+/* An empty preview already says «Last opp et bilde»; the size tag only on hover,
+   so it never covers the banner's own ANNONSE label. */
+.bm-hit.is-empty:not(:hover):not(:focus-visible) .ns-hit__tag { opacity: 0; }

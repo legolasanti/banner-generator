@@ -409,29 +409,36 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
 .bk-ed__section .bk-link { margin-left: auto; letter-spacing: 0; text-transform: none; }
 .bk-ed__note { font-weight: var(--weight-medium); letter-spacing: 0; text-transform: none; }
 .bk-ed__field { display: flex; flex-direction: column; gap: var(--space-1-5); }
-.bk-ed__imgline { display: flex; align-items: baseline; gap: var(--space-3); }
-.bk-ed__imgline .bk-link { flex: none; }
-.bk-ed__imgstatus { flex: 1; min-width: 0; margin: 0; font-size: var(--text-xs); color: var(--color-text-tertiary); overflow-wrap: anywhere; }
-.bk-ed__imgstatus.is-bad { color: var(--color-danger-text); }
 .bk-ed__fileout { font-family: var(--font-mono); font-size: var(--text-2xs); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bk-ed__rowacts { display: flex; gap: var(--space-2); margin-top: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
-.bk-ed__left .slider__name { width: 44px; }
 
-.bk-focus {
-  position: relative; height: 230px; border-radius: var(--radius-lg); overflow: hidden; cursor: crosshair; touch-action: none;
-  background: repeating-linear-gradient(45deg, var(--color-surface-sunken) 0 10px, var(--color-surface-muted) 10px 20px);
-}
-.bk-focus.is-empty { cursor: default; }
-.bk-focus:focus-visible { outline: none; border-radius: var(--radius-lg); box-shadow: var(--shadow-focus), inset 0 0 0 1px var(--color-primary); }
-.bk-focus__img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; }
-.bk-focus__dot {
-  position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; pointer-events: none;
-  border: 3px solid var(--color-surface); box-shadow: 0 0 0 2px var(--color-primary), var(--shadow-md);
-  background: color-mix(in srgb, var(--color-primary) 35%, transparent);
-  transition: transform var(--duration-fast) var(--ease);
-}
-.bk-focus.is-dragging .bk-focus__dot { transform: scale(1.15); }
-.bk-focus.is-empty .bk-focus__dot { display: none; }
+/* The photo as a media card (puff-ui.css .pu-slot), as in Storformat. */
+.bk-media .pu-slot__title { align-items: baseline; gap: var(--space-1-5); margin-bottom: var(--space-3); }
+.bk-media .pu-slot__title .bk-link { margin-left: auto; font-size: var(--text-xs); }
+.bk-media .pu-slot__file.is-bad { color: var(--color-danger-text); white-space: normal; overflow-wrap: anywhere; }
+.bk-media.is-busy .pu-slot__file { color: var(--color-primary-strong); }
+.bk-media__url { margin-top: var(--space-3); }
+.bk-media__url .bk-input { flex: 1; min-width: 0; }
+.bk-media .pu-slot__row .field__help { margin: 0; }
+.bk-media .pu-slot__warn,
+.bk-media .field__help,
+.bk-ed__fit,
+.bk-ed__righthint { text-wrap: pretty; }
+.bk-media .pu-slot__row .btn-ghost { flex: none; }
+
+/* Each format's photo is a stage (ntstor-ui.css .ns-hit): the hit boxes sit
+   in the scaled banner, so their labels divide by --ns-scale like there. */
+.bk-stage .preview-scaler { position: relative; }
+.bk-hits { position: absolute; inset: 0; pointer-events: none; }
+.bk-hit { pointer-events: auto; }
+/* Unlike Storformat the size tag stays on hover: with several formats side
+   by side it says which photo area this is. The hint sits in the middle,
+   clear of the badges the formats put along the photo's edges. */
+.bk-hit.ns-hit:hover:not(.is-empty) .ns-hit__tag,
+.bk-hit.ns-hit:focus-visible .ns-hit__tag { opacity: 1; }
+.bk-hit .ns-hit__hint { top: 50%; transform: translate(-50%, -50%); }
+.bk-hit:focus-visible:not(.is-empty) .ns-hit__hint { opacity: 1; }
+.bk-hit .ns-hit__empty { padding-top: 0; }
 
 .bk-ed__right { overflow-y: auto; padding: var(--space-4) var(--space-5) var(--space-6); background: var(--color-surface-subtle); }
 .bk-ed__righthint { margin: 0 0 var(--space-3); }
@@ -440,6 +447,7 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
 .bk-ed__previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: stretch; grid-auto-flow: row dense; }
 .bk-ed__pcard .pcard__stage { flex: 1 1 auto; }
 .bk-ed__previews .pcard--wide { grid-column: 1 / -1; }
+.bk-ed__previews.is-single { grid-template-columns: minmax(0, 1fr); }
 .bk-ed__pcard { background: var(--color-surface); }
 .bk-ed__pcard:hover { transform: none; box-shadow: var(--shadow-sm); }
 .bk-ed__pcard.is-bad { border-color: var(--color-danger-border); background: var(--color-danger-soft); }
@@ -448,8 +456,25 @@ textarea.bk-input { height: auto; min-height: 64px; padding: var(--space-2) var(
 .bk-ed__size input[type="range"] { flex: 1; }
 .bk-ed__size input[type="range"]:disabled { opacity: 0.35; }
 .bk-ed__size output { width: 44px; font-family: var(--font-mono); font-size: var(--text-sm); text-align: right; }
-.bk-ed__fitnote { width: 100%; margin: 0; font-size: var(--text-xs); line-height: var(--leading-snug); color: var(--color-text-tertiary); }
-.bk-ed__fitnote.is-bad { color: var(--color-danger-text); }
+.bk-ed__fit { width: 100%; margin: 0; line-height: var(--leading-snug); }
+/* Storformat's measurement list (puff-ui.css .pu-spec), as three columns
+   with the value under its name so a long font name never wraps alone. */
+.pu-spec.bk-ed__spec {
+  width: 100%;
+  grid-template-columns: repeat(3, max-content);
+  justify-content: start;
+  gap: var(--space-1) var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+.pu-spec.bk-ed__spec > div { flex-direction: column; gap: 0; }
+.bk-ed__spec dd { white-space: nowrap; }
+/* A narrow card (a phone) puts the headline font on its own line. */
+.bk-ed__pcard { container-type: inline-size; }
+@container (max-width: 340px) {
+  .pu-spec.bk-ed__spec { grid-template-columns: max-content max-content; }
+  .bk-ed__spec > div:last-child { grid-column: 1 / -1; }
+}
 .bk-issues--ed { margin-top: var(--space-1-5); }
 
 /* --------------------------------- rules --------------------------------- */

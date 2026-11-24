@@ -1,16 +1,21 @@
 /* =========================================================================
    bulk/editor.js — one row up close.
 
-   Left: the whole photo with a focus point to drag (one point serves every
-   format: it sits at the same relative spot in each crop), zoom, a way to
-   swap the photo, and the row's text and settings. Right: every chosen
-   format at a readable size, each with its own text size — "Auto" follows
-   the rules, switching it off gives a slider.
+   Left: the photo as a media card (file, Bytt fil, Zoom / Vannrett /
+   Loddrett) and the row's text and settings. Right: every chosen format at
+   a readable size, each with its own text size — "Auto" follows the rules,
+   switching it off gives a slider — and how the text fits.
+
+   Each format's photo is a stage, as in Storformat: drag to move the crop,
+   arrow keys (Shift = further), + / − and trackpad pinch to zoom, double-
+   click resets, and a photo file dropped on it replaces the row's photo.
+   There is still one focus point and one zoom per row: dragging in a format
+   converts the pointer's px into focus % with that format's overflow, so
+   the photo follows the pointer there and the other formats move with it.
 
    Alt+← / Alt+→ step through the rows the list showed when the editor was
    opened, in its order — the same rows even when fixing one takes it out of
-   the «Feil» filter — and Esc closes. The focus point moves with the arrow
-   keys too (Shift for bigger steps), and Tab stays inside the editor.
+   the «Feil» filter — and Esc closes. Tab stays inside the editor.
    ========================================================================= */
 (function () {
   "use strict";
@@ -19,10 +24,21 @@
   var store = BULK.store;
   var state = BULK.state;
   var h = window.WPE.util.h;
+  var C = BULK.crop;
 
   var HEADLINE_DEBOUNCE_MS = 160;
-  var NUDGE = 1; // focus point step, in percent
-  var NUDGE_BIG = 10;
+  var NUDGE_PX = 2; // banner px the photo moves per arrow key press
+  var NUDGE_PX_BIG = 10;
+  var ZOOM_STEP = 2;
+  var PINCH_RATE = 0.08; // zoom per wheel delta unit
+  var SOFT_ABOVE = 1.15; // same limit as the row's «Bildet er lite» (fit.js)
+  var HINT = "Dra for å flytte · knip for å zoome · dobbeltklikk nullstiller";
+  var HINT_SHORT = "Dra · knip · dobbeltklikk";
+  var HINT_MIN_PX = 380; // on-screen photo width the long hint needs
+  var HINT_SHORT_MIN_PX = 180; // … and the short one; narrower gets none
+  var SINGLE_BELOW = 560; // previews narrower than this: one card per line
+  var CARD_INSET = 36; // a preview card's side padding and border, px
+  var IMAGE_TYPES = /^image\/(jpeg|png|webp|avif|gif)$/;
 
   var dom = null;
   var current = null; // row
@@ -30,6 +46,9 @@
   var focusType = null;
   var lastFocus = null;
   var sliding = false; // a size slider is being dragged
+  var cards = []; // the previews on screen: { spec, bn, hit, box, view }
+  var cardsKey = ""; // what they were drawn from, minus focus and zoom
+  var drag = null;
 
   /** The rows to step through: the list as it was, minus rows since removed. */
   function stepRows() {
@@ -65,51 +84,7 @@
     dom.next.addEventListener("click", function () { step(1); });
     dom.close.addEventListener("click", close);
 
-    // Photo + focus point
-    dom.photo = h("img.bk-focus__img", { alt: "", draggable: "false" });
-    dom.dot = h("span.bk-focus__dot", { "aria-hidden": "true" });
-    dom.focusBox = h(
-      "div.bk-focus",
-      {
-        title: "Dra punktet dit motivet er, eller bruk piltastene (Shift = større steg)",
-        tabindex: "0",
-        role: "slider",
-        "aria-label": "Fokuspunkt i bildet. Piltastene flytter det, Shift gir større steg.",
-        "aria-valuemin": "0",
-        "aria-valuemax": "100",
-      },
-      dom.photo,
-      dom.dot
-    );
-    dom.focusBox.addEventListener("keydown", nudgeFocus);
-    dom.focusNote = h("span.bk-ed__note");
-    dom.autoFocus = h("button.link.bk-link", { type: "button" }, "Automatisk");
-    dom.autoFocus.addEventListener("click", function () { store.updateRow(current, { pos: null }); });
-    dom.zoom = h("input", { type: "range", min: 0, max: 30, step: 1, "aria-label": "Zoom" });
-    dom.zoomOut = h("output");
-    dom.zoom.addEventListener("input", function () {
-      paintZoom(+dom.zoom.value);
-      store.updateRow(current, { zoom: +dom.zoom.value }, { touch: true });
-    });
-    initDrag();
-
-    dom.imgUrl = h("input.bk-input.input--sm", { type: "url", placeholder: "Lim inn ny bildelenke", spellcheck: "false", "aria-label": "Ny bildelenke" });
-    dom.imgFetch = h("button.btn-ghost.btn-sm", { type: "button" }, "Hent");
-    dom.imgFile = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/avif,image/gif", hidden: true });
-    dom.imgUpload = h("button.btn-ghost.btn-sm", { type: "button" }, "Last opp …");
-    dom.imgFetch.addEventListener("click", function () {
-      if (!dom.imgUrl.value.trim()) return dom.imgUrl.focus();
-      BULK.source.setImageUrl(current, dom.imgUrl.value);
-    });
-    dom.imgUpload.addEventListener("click", function () { dom.imgFile.click(); });
-    dom.imgFile.addEventListener("change", function () {
-      var file = dom.imgFile.files[0];
-      dom.imgFile.value = "";
-      BULK.source.uploadImage(current, file).catch(function (err) { BULK.source.toast(err.message, "err"); });
-    });
-    dom.imgStatus = h("p.bk-ed__imgstatus", { "aria-live": "polite" });
-    dom.imgAgain = h("button.link.bk-link", { type: "button", title: "Hent bildet fra lenken i arket en gang til" }, "Hent bildet på nytt");
-    dom.imgAgain.addEventListener("click", function () { BULK.source.refetchImage(current); });
+    buildMedia();
 
     // Text and settings
     dom.headline = h("textarea.bk-input", { rows: 3, maxlength: 200, "aria-label": "Overskrift" });
@@ -146,16 +121,23 @@
     };
 
     dom.previews = h("div.bk-ed__previews");
+    // The column can change width without the window resizing (a scrollbar
+    // appearing, the layout settling after opening): draw the cards again.
+    if (window.ResizeObserver) {
+      var lastWidth = 0;
+      new ResizeObserver(function () {
+        var w = dom && dom.previews.clientWidth;
+        if (current && w && w !== lastWidth) {
+          lastWidth = w;
+          renderSoon();
+        }
+      }).observe(dom.previews);
+    }
 
     var left = h(
       "div.bk-ed__left",
       null,
-      h("h4.overline.bk-ed__section", null, "Bilde", dom.focusNote, dom.autoFocus),
-      dom.focusBox,
-      h("p.bk-hint", null, "Dra punktet dit motivet er – det holdes i bildet i alle formatene."),
-      h("div.slider", null, h("span.slider__name", null, "Zoom"), dom.zoom, dom.zoomOut),
-      h("div.bk-ed__imgline", null, dom.imgStatus, dom.imgAgain),
-      h("div.bk-row", null, dom.imgUrl, dom.imgFetch, dom.imgUpload, dom.imgFile),
+      dom.media,
       h("h4.overline.bk-ed__section", null, "Tekst og fil"),
       field("Overskrift", dom.headline, dom.count),
       productFields(field),
@@ -181,7 +163,7 @@
           h(
             "div.bk-ed__right",
             null,
-            h("p.bk-hint.bk-ed__righthint", null, "Hvert format får tekststørrelse automatisk etter reglene. Skru av Auto for å sette den selv."),
+            h("p.bk-hint.bk-ed__righthint", null, "Dra i et bilde for å flytte utsnittet – det følger med i alle formatene. Slipp en bildefil rett på bildet for å bytte. Tekststørrelsen settes automatisk etter reglene; skru av Auto for å sette den selv."),
             dom.previews
           )
         )
@@ -269,96 +251,401 @@
     }
   }
 
-  // ---- focus point ------------------------------------------------------
-  /** The rectangle the photo actually occupies inside the contain-fitted box. */
-  function photoRect() {
-    var box = dom.focusBox.getBoundingClientRect();
-    var iw = dom.photo.naturalWidth;
-    var ih = dom.photo.naturalHeight;
-    if (!iw || !ih) return box;
-    var s = Math.min(box.width / iw, box.height / ih);
-    var w = iw * s;
-    var hgt = ih * s;
-    return { left: box.left + (box.width - w) / 2, top: box.top + (box.height - hgt) / 2, width: w, height: hgt };
+  // ---- the photo: one focus point and one zoom for every format ------------
+  function hasPhoto() {
+    return !!(current && current.image && current.image.status === "ok");
   }
 
-  function placeDot() {
-    if (!current) return;
-    var pos = store.positionOf(current);
-    dom.focusBox.setAttribute("aria-valuenow", String(pos.x));
-    dom.focusBox.setAttribute("aria-valuetext", pos.x + " % fra venstre, " + pos.y + " % fra toppen");
-    var r = photoRect();
-    var box = dom.focusBox.getBoundingClientRect();
-    dom.dot.style.left = r.left - box.left + (pos.x / 100) * r.width + "px";
-    dom.dot.style.top = r.top - box.top + (pos.y / 100) * r.height + "px";
+  function setPos(x, y) {
+    store.updateRow(current, { pos: { x: C.clampPct(x), y: C.clampPct(y) } });
   }
 
-  /** Arrow keys move the focus point; Shift moves it ten times as far. */
-  function nudgeFocus(e) {
-    var moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    var m = moves[e.key];
-    if (!m || e.altKey || e.metaKey || e.ctrlKey || !current || !current.image || current.image.status !== "ok") return;
-    e.preventDefault();
-    var step = e.shiftKey ? NUDGE_BIG : NUDGE;
-    var pos = store.positionOf(current);
-    var clamp = function (v) { return Math.max(0, Math.min(100, Math.round(v))); };
-    store.updateRow(current, { pos: { x: clamp(pos.x + m[0] * step), y: clamp(pos.y + m[1] * step) } });
+  function setZoom(z) {
+    store.updateRow(current, { zoom: C.clampZoom(z) }, { touch: true });
   }
 
-  function initDrag() {
-    var dragging = false;
-    var move = function (e) {
-      var r = photoRect();
-      var x = Math.max(0, Math.min(100, Math.round(((e.clientX - r.left) / r.width) * 100)));
-      var y = Math.max(0, Math.min(100, Math.round(((e.clientY - r.top) / r.height) * 100)));
-      store.updateRow(current, { pos: { x: x, y: y } });
-    };
-    dom.focusBox.addEventListener("pointerdown", function (e) {
-      if (!current || !current.image || current.image.status !== "ok") return;
-      dragging = true;
-      dom.focusBox.setPointerCapture(e.pointerId);
-      dom.focusBox.classList.add("is-dragging");
-      move(e);
+  /** Back to the middle of the photo at no zoom (double-click, «Nullstill utsnitt»). */
+  function resetCrop() {
+    var row = current;
+    store.updateRow(row, { pos: { x: 50, y: 50 } });
+    store.updateRow(row, { zoom: 0 }, { touch: true });
+  }
+
+  /** A photo file chosen or dropped: the same upload as «Bytt fil». */
+  function replacePhoto(files) {
+    var file = Array.prototype.filter.call(files || [], function (f) { return IMAGE_TYPES.test(f.type); })[0];
+    if (!file) {
+      if (files && files.length) BULK.source.toast("Kun JPG, PNG, WEBP, AVIF eller GIF", "err");
+      return;
+    }
+    BULK.source.uploadImage(current, file).catch(function (err) { BULK.source.toast(err.message, "err"); });
+  }
+
+  /** Make `node` take dropped photo files, outlined while one is over it. */
+  function dropTarget(node, cls) {
+    node.addEventListener("dragover", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = "copy";
+      node.classList.add(cls);
     });
-    dom.focusBox.addEventListener("pointermove", function (e) {
-      if (dragging) move(e);
+    node.addEventListener("dragleave", function (e) {
+      if (!node.contains(e.relatedTarget)) node.classList.remove(cls);
+    });
+    node.addEventListener("drop", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      node.classList.remove(cls);
+      if (e.dataTransfer.files && e.dataTransfer.files.length) replacePhoto(e.dataTransfer.files);
+    });
+  }
+
+  /** The photo's overflow in one format at the row's zoom (banner px). */
+  function roomOf(card, row) {
+    var img = row.image || {};
+    return C.room(img.width, img.height, card.spec.media.width, card.spec.media.height, row.zoom);
+  }
+
+  function slider(label, attrs, onInput) {
+    var input = h("input", Object.assign({ type: "range", "aria-label": label }, attrs));
+    var out = h("output.pu-slider__out");
+    input.addEventListener("input", function () { onInput(Number(input.value)); });
+    return { node: h("label.pu-slider", null, h("span.pu-slider__name", null, label), input, out), input: input, out: out };
+  }
+
+  /** The media card on the left, as Storformat's: file, swap, crop sliders. */
+  function buildMedia() {
+    dom.focusNote = h("span.bk-ed__note");
+    dom.autoFocus = h("button.link.bk-link", { type: "button", title: "Tilbake til fokuspunktet fra arket eller det automatiske" }, "Automatisk");
+    dom.autoFocus.addEventListener("click", function () { store.updateRow(current, { pos: null }); });
+
+    dom.imgFile = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/avif,image/gif", hidden: true });
+    dom.imgFile.addEventListener("change", function () {
+      var files = dom.imgFile.files;
+      replacePhoto(files);
+      dom.imgFile.value = "";
+    });
+    var pick = function () { dom.imgFile.click(); };
+    dom.thumbImg = h("img.pu-slot__img", { alt: "" });
+    dom.thumb = h("div.pu-slot__thumb", { title: "Bytt fil" }, dom.thumbImg);
+    dom.thumb.addEventListener("click", pick);
+    dom.fileInfo = h("span.pu-slot__file", { "aria-live": "polite" });
+    dom.imgUpload = h("button.btn-ghost.btn-sm", { type: "button" }, "Bytt fil");
+    dom.imgUpload.addEventListener("click", pick);
+    dom.imgAgain = h("button.btn-ghost.btn-sm", { type: "button", title: "Hent bildet fra lenken i arket en gang til" }, "Hent på nytt");
+    dom.imgAgain.addEventListener("click", function () { BULK.source.refetchImage(current); });
+
+    dom.imgUrl = h("input.bk-input.input--sm", { type: "url", placeholder: "Lim inn ny bildelenke", spellcheck: "false", "aria-label": "Ny bildelenke" });
+    dom.imgFetch = h("button.btn-ghost.btn-sm", { type: "button" }, "Hent");
+    dom.imgFetch.addEventListener("click", function () {
+      if (!dom.imgUrl.value.trim()) return dom.imgUrl.focus();
+      BULK.source.setImageUrl(current, dom.imgUrl.value);
+    });
+
+    dom.zoom = slider("Zoom", { min: 0, max: C.MAX_ZOOM, step: 1 }, setZoom);
+    dom.posX = slider("Vannrett", { min: 0, max: 100, step: 1 }, function (v) { setPos(v, store.positionOf(current).y); });
+    dom.posY = slider("Loddrett", { min: 0, max: 100, step: 1 }, function (v) { setPos(store.positionOf(current).x, v); });
+    dom.resetCrop = h("button.btn-ghost.btn-sm", { type: "button" }, "Nullstill utsnitt");
+    dom.resetCrop.addEventListener("click", resetCrop);
+    dom.warn = h("p.pu-slot__warn");
+
+    dom.media = h(
+      "article.pu-slot.bk-media",
+      null,
+      dom.imgFile,
+      h("div.pu-slot__title", null, h("span", null, "Bilde"), dom.focusNote, dom.autoFocus),
+      h("div.pu-slot__top", null, dom.thumb, h("div.pu-slot__body", null, dom.fileInfo, h("div.pu-slot__actions", null, dom.imgUpload, dom.imgAgain))),
+      h("div.bk-row.bk-media__url", null, dom.imgUrl, dom.imgFetch),
+      h(
+        "div.pu-slot__controls",
+        null,
+        dom.zoom.node,
+        dom.posX.node,
+        dom.posY.node,
+        h("div.pu-slot__row", null, h("span.field__help", null, "Dra i forhåndsvisningene, bruk piltastene eller knip for å zoome."), dom.resetCrop)
+      ),
+      dom.warn
+    );
+    dropTarget(dom.media, "is-drop");
+  }
+
+  /** «hotell.jpg» from a link or a local file name. */
+  function fileName(row) {
+    var s = String(row.imageUrl || "").replace(/^\(lokal fil\)\s*/, "");
+    var last = s.split(/[?#]/)[0].split("/").filter(Boolean).pop() || "";
+    try { last = decodeURIComponent(last); } catch (e) { /* keep it as written */ }
+    return last.length > 40 ? last.slice(0, 28) + "…" + last.slice(-10) : last;
+  }
+
+  function renderMedia(row) {
+    var img = row.image || {};
+    var ok = img.status === "ok";
+    var busy = img.status === "loading" || img.status === "waiting";
+    if (ok) {
+      if (dom.thumbImg.getAttribute("src") !== img.previewUrl) dom.thumbImg.setAttribute("src", img.previewUrl);
+    } else dom.thumbImg.removeAttribute("src");
+    dom.thumbImg.hidden = !ok;
+    dom.media.classList.toggle("is-empty", !ok);
+    dom.media.classList.toggle("is-busy", busy);
+    var bytes = window.PUFF && window.PUFF.media ? window.PUFF.media.formatBytes(img.bytes) : "";
+    dom.fileInfo.textContent = ok
+      ? [img.name || fileName(row) || "bilde", img.width ? img.width + "×" + img.height : "", bytes].filter(Boolean).join(" · ")
+      : img.status === "error"
+      ? img.error || "Bildet kunne ikke hentes"
+      : img.status === "missing"
+      ? "Ingen bildelenke i arket – slipp et bilde her"
+      : "Henter bilde …";
+    dom.fileInfo.title = row.imageUrl || "";
+    dom.fileInfo.classList.toggle("is-bad", img.status === "error" || img.status === "missing");
+    dom.imgAgain.hidden = !/^https?:\/\//i.test(row.imageUrl) || busy;
+    dom.focusNote.textContent = row.pos ? "· satt for hånd" : row.sheetFocus ? "· fra arket" : state.smartCrop && img.focus ? "· automatisk" : "· midten";
+    dom.autoFocus.hidden = !row.pos;
+
+    var pos = store.positionOf(row);
+    var zoom = row.zoom || 0;
+    setValue(dom.zoom.input, zoom);
+    dom.zoom.out.textContent = 100 + Math.round(zoom) + " %"; // the photo's size, not «0 %»
+    dom.zoom.input.disabled = !ok;
+    dom.zoom.node.classList.toggle("is-disabled", !ok);
+    // An axis is worth a slider when the photo can move along it in at least one format.
+    var rooms = cards.map(function (c) { return roomOf(c, row); });
+    [[dom.posX, pos.x, "x"], [dom.posY, pos.y, "y"]].forEach(function (s) {
+      var free = rooms.some(function (r) { return r[s[2]] >= C.MIN_ROOM_PX; });
+      setValue(s[0].input, pos[s[2]]);
+      s[0].out.textContent = Math.round(s[1]) + " %";
+      s[0].input.disabled = !ok || !free;
+      s[0].node.classList.toggle("is-disabled", s[0].input.disabled);
+      s[0].node.title = ok && !free ? "Zoom inn litt for å kunne flytte bildet denne veien" : "";
+    });
+    dom.resetCrop.disabled = !ok;
+
+    // Measured against the format that enlarges the photo most, at the
+    // chosen resolution — the same sum as the row's «Bildet er lite».
+    var res = state.output.type === "html" ? 1 : state.output.resolution || 1;
+    var worst = null;
+    if (ok && img.width) {
+      cards.forEach(function (c, i) {
+        var k = rooms[i].scale * res;
+        if (!worst || k > worst.k) worst = { k: k, name: c.spec.name };
+      });
+    }
+    dom.warn.textContent = worst && worst.k > SOFT_ABOVE ? "Lav oppløsning: forstørres " + Math.round(worst.k * 100) + " % i " + worst.name + " og kan bli uskarp." : "";
+    dom.warn.hidden = !dom.warn.textContent;
+  }
+
+  function setValue(input, value) {
+    if (input.value !== String(value)) input.value = String(value);
+  }
+
+  // ---- the stage over each format's photo ----------------------------------
+  /** One hit box over a format's photo: drag, keys, pinch, double-click, drop. */
+  function buildHit(card) {
+    var tag = h("span.ns-hit__tag");
+    var hint = h("span.ns-hit__hint");
+    var node = h(
+      "div.ns-hit.bk-hit",
+      { tabindex: "0", dataset: { type: card.spec.type } },
+      tag,
+      hint,
+      h("span.ns-hit__empty", null, "Slipp et bilde her"),
+      h("span.ns-hit__busy", null, h("span.ns-hit__label", null, "Henter bilde …"))
+    );
+    node._tag = tag;
+    node._hint = hint;
+
+    node.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0 || !hasPhoto()) return;
+      e.preventDefault();
+      node.focus({ preventScroll: true });
+      node.setPointerCapture(e.pointerId);
+      var pos = store.positionOf(current);
+      drag = { type: card.spec.type, x: e.clientX, y: e.clientY, fx: pos.x, fy: pos.y };
+      node.classList.add("is-dragging");
+    });
+    node.addEventListener("pointermove", function (e) {
+      if (!drag || drag.type !== card.spec.type) return;
+      var room = roomOf(card, current);
+      // Kept unrounded and clamped step by step, so turning back after
+      // running into an edge moves the photo straight away.
+      drag.fx = Math.max(0, Math.min(100, drag.fx + C.dragToFocus((e.clientX - drag.x) / card.view, room.x)));
+      drag.fy = Math.max(0, Math.min(100, drag.fy + C.dragToFocus((e.clientY - drag.y) / card.view, room.y)));
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      setPos(drag.fx, drag.fy);
     });
     var end = function () {
-      dragging = false;
-      dom.focusBox.classList.remove("is-dragging");
+      if (!drag || drag.type !== card.spec.type) return;
+      drag = null;
+      node.classList.remove("is-dragging");
+      renderSoon();
     };
-    dom.focusBox.addEventListener("pointerup", end);
-    dom.focusBox.addEventListener("pointercancel", end);
-    dom.photo.addEventListener("load", placeDot);
+    node.addEventListener("pointerup", end);
+    node.addEventListener("pointercancel", end);
+    node.addEventListener("lostpointercapture", end);
+    node.addEventListener("dblclick", function () {
+      if (hasPhoto()) resetCrop();
+    });
+    node.addEventListener("keydown", function (e) {
+      if (!hasPhoto() || e.altKey || e.metaKey || e.ctrlKey) return;
+      var step = e.shiftKey ? NUDGE_PX_BIG : NUDGE_PX;
+      // Same direction as dragging: the photo moves the way the arrow points.
+      var move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+      if (move) {
+        e.preventDefault();
+        var room = roomOf(card, current);
+        var pos = store.positionOf(current);
+        setPos(pos.x + C.dragToFocus(move[0], room.x), pos.y + C.dragToFocus(move[1], room.y));
+        return;
+      }
+      var dz = e.key === "+" || e.key === "=" ? ZOOM_STEP : e.key === "-" ? -ZOOM_STEP : 0;
+      if (dz) {
+        e.preventDefault();
+        setZoom((current.zoom || 0) + dz);
+      }
+    });
+    // Pinch on a trackpad (and Ctrl + wheel) zooms the photo.
+    node.addEventListener(
+      "wheel",
+      function (e) {
+        if (!e.ctrlKey || !hasPhoto()) return;
+        e.preventDefault();
+        setZoom((current.zoom || 0) - e.deltaY * PINCH_RATE);
+      },
+      { passive: false }
+    );
+    dropTarget(node, "is-drop");
+    return node;
   }
 
-  /** The zoom as the photo's size: 100 % is the photo as cropped, «Zoom 0 %» read as no photo. */
-  function paintZoom(extra) {
-    var text = 100 + extra + " %";
-    dom.zoomOut.textContent = text;
-    dom.zoom.setAttribute("aria-valuetext", text);
+  /** Where each format's photo area sits, its hit box on it, and its labels. */
+  function placeHits() {
+    var ok = hasPhoto();
+    var busy = current.image && (current.image.status === "loading" || current.image.status === "waiting");
+    cards.forEach(function (c) {
+      var media = c.bn.querySelector(".bn__media");
+      if (!media) return;
+      var outer = c.bn.getBoundingClientRect();
+      var r = media.getBoundingClientRect();
+      c.box = { x: (r.left - outer.left) / c.view, y: (r.top - outer.top) / c.view, w: c.spec.media.width, h: c.spec.media.height };
+      var node = c.hit;
+      node.style.left = c.box.x + "px";
+      node.style.top = c.box.y + "px";
+      node.style.width = c.box.w + "px";
+      node.style.height = c.box.h + "px";
+      var label = c.spec.name + " · bilde " + c.box.w + "×" + c.box.h;
+      var onScreen = c.box.w * c.view;
+      node._tag.textContent = onScreen >= HINT_SHORT_MIN_PX ? label : c.box.w + "×" + c.box.h;
+      node._hint.textContent = onScreen >= HINT_MIN_PX ? HINT : onScreen >= HINT_SHORT_MIN_PX ? HINT_SHORT : "";
+      node._hint.hidden = !node._hint.textContent;
+      node.title = label;
+      node.setAttribute("aria-label", label + (ok ? " – piltaster flytter utsnittet, + og − zoomer" : " – slipp en bildefil her"));
+      node.classList.toggle("is-empty", !ok && !busy);
+      node.classList.toggle("is-busy", !!busy);
+    });
+  }
+
+  /**
+   * A new focus point or zoom only moves the photos: the same style
+   * banner.js mediaImg() writes, set on the drawn banners, so a drag or a
+   * held arrow key does not rebuild the cards under the pointer or focus.
+   */
+  function patchPhotos() {
+    var pos = store.positionOf(current);
+    var x = C.clampPct(pos.x);
+    var y = C.clampPct(pos.y);
+    var scale = 1 + C.clampZoom(current.zoom) / 100;
+    cards.forEach(function (c) {
+      c.bn.querySelectorAll(".bn__img, .bn__video").forEach(function (el) {
+        el.style.objectPosition = x + "% " + y + "%";
+        el.style.transformOrigin = x + "% " + y + "%";
+        el.style.transform = "scale(" + scale + ")";
+      });
+    });
   }
 
   // ---- previews ---------------------------------------------------------
+  /** How the headline fits in one format, in the words Storformat uses. */
+  function fitLine(f, isManual, spec) {
+    if (!f) return { text: "", cls: "" };
+    if (!f.fits) return { text: "For mye tekst – blir kuttet. " + window.BannerAutofit.describe(f) + ".", cls: "is-bad" };
+    var pct = Math.round(f.scale * 100);
+    if (isManual) return { text: "Passer – satt for hånd til " + pct + " %.", cls: "is-ok" };
+    if (!spec.autoFit) {
+      return f.scale < 1 - 1e-6
+        ? { text: "Passer – overskriften er krympet til " + pct + " %.", cls: "is-warn" }
+        : { text: "Passer – overskriften i full størrelse (100 %).", cls: "is-ok" };
+    }
+    if (f.scale < f.ruleScale - 1e-6) {
+      return { text: "Passer – krympet til " + pct + " % (regelen sier " + Math.round(f.ruleScale * 100) + " %).", cls: "is-warn" };
+    }
+    return { text: "Passer – regel: " + f.chars + " tegn → " + pct + " %.", cls: "is-ok" };
+  }
+
+  /** The key/value list under a format: photo, text area, headline type. */
+  function specList(c) {
+    var body = c.bn.querySelector(".bn__body");
+    var head = c.bn.querySelector(".bn__headline");
+    var rows = [["Bilde", c.spec.media.width + "×" + c.spec.media.height]];
+    if (body) {
+      var r = body.getBoundingClientRect();
+      rows.push(["Tekstfelt", Math.round(r.width / c.view) + "×" + Math.round(r.height / c.view)]);
+    }
+    if (head) {
+      var cs = getComputedStyle(head);
+      var family = cs.fontFamily.split(",")[0].replace(/["']/g, "").trim();
+      rows.push(["Overskrift", family + (+cs.fontWeight >= 600 ? " Bold " : " ") + Math.round(parseFloat(cs.fontSize)) + " px"]);
+    }
+    return h(
+      "dl.pu-spec.bk-ed__spec",
+      null,
+      rows.map(function (r) { return h("div", null, h("dt", null, r[0]), h("dd", null, r[1])); })
+    );
+  }
+
+  /** Everything the cards are drawn from except the crop, which is patched. */
+  function previewKey(row, width) {
+    var data = Object.assign({}, store.bannerData(row), { imagePositionX: 0, imagePositionY: 0, imageZoom: 0 });
+    return JSON.stringify([row.rid, width, store.specs().map(function (s) { return s.type; }), data, row.fit, row.manual, row.image && row.image.status]);
+  }
+
   function renderPreviews() {
     var row = current;
+    var width = Math.max(200, dom.previews.clientWidth);
+    var key = previewKey(row, width);
+    if (key === cardsKey && !focusType && cards.length) {
+      patchPhotos(); // the photo areas and their hit boxes stay where they are
+      return;
+    }
+    var active = document.activeElement;
+    var refocus = active && active.classList && active.classList.contains("bk-hit") && dom.previews.contains(active) ? active.dataset.type : null;
     dom.previews.innerHTML = "";
+    cards = [];
+    cardsKey = key;
+    // A phone has room for one card per line; two would shrink each banner
+    // below the size its labels and the measurements need.
+    var single = width < SINGLE_BELOW;
+    dom.previews.classList.toggle("is-single", single);
     var data = store.bannerData(row);
-    var width = Math.max(320, dom.previews.clientWidth - 8);
     store.specs().forEach(function (spec) {
       var f = row.fit[spec.type];
       var isManual = row.manual[spec.type] != null;
       var scale = store.scaleOf(row, spec.type);
       var wide = spec.width >= 700;
-      var colW = wide ? width : (width - 16) / 2;
-      var view = Math.min(1, (colW - 28) / spec.width);
+      var colW = wide || single ? width : (width - 16) / 2;
+      var view = Math.min(1, (colW - CARD_INSET) / spec.width);
 
       var bn = h("div.bn");
-      var stage = h("div.preview-stage", null, h("div.preview-scaler", null, bn));
+      var hits = h("div.bk-hits");
+      var stage = h("div.preview-stage.bk-stage", null, h("div.preview-scaler", null, bn, hits));
       stage.style.setProperty("--w", spec.width);
       stage.style.setProperty("--h", spec.height);
       stage.style.setProperty("--scale", view.toFixed(4));
+      stage.style.setProperty("--ns-scale", view.toFixed(4));
       window.renderBanner(bn, spec.type, data);
+      var card = { spec: spec, bn: bn, view: view, box: null, hit: null };
+      card.hit = buildHit(card);
+      hits.appendChild(card.hit);
+      cards.push(card);
 
       var auto = h("input", { type: "checkbox", checked: !isManual });
       var slider = h("input", { type: "range", min: 50, max: 160, step: 5, value: Math.round(scale * 100), disabled: !isManual, "aria-label": spec.name + " tekststørrelse" });
@@ -384,21 +671,15 @@
         renderSoon();
       });
 
-      var note = "";
-      if (f && !f.fits) note = window.BannerAutofit.describe(f);
-      else if (f && !isManual && !spec.autoFit && f.scale < 1 - 1e-6) note = "Satt ned fra 100 % for å få plass";
-      else if (f && !isManual && !spec.autoFit) note = "Auto: 100 %, settes ned bare hvis teksten ikke får plass";
-      else if (f && !isManual && f.scale < f.ruleScale - 1e-6) note = "Regelen sier " + Math.round(f.ruleScale * 100) + " %, satt ned for å få plass";
-      else if (f && !isManual) note = "Regel: " + f.chars + " tegn → " + Math.round(f.ruleScale * 100) + " %";
-
-      var card = h(
+      var fit = fitLine(f, isManual, spec);
+      card.node = h(
         "article.pcard.bk-ed__pcard" + (wide ? ".pcard--wide" : "") + (f && !f.fits ? ".is-bad" : "") + (focusType === spec.type ? ".is-focus" : ""),
         null,
         h("header.pcard__head", null, h("span.pcard__name", null, spec.name), h("span.pcard__dim", null, spec.width + " × " + spec.height)),
         h("div.pcard__stage", null, stage),
-        // The note above the controls, so the Auto/slider rows sit at the
-        // bottom of every card and line up across a row of cards.
-        note ? h("p.bk-ed__fitnote" + (f && !f.fits ? ".is-bad" : ""), null, note) : null,
+        // The fit line above the controls, so the Auto/slider rows sit at
+        // the bottom of every card and line up across a row of cards.
+        h("p.pu-fit.bk-ed__fit" + (fit.cls ? "." + fit.cls : ""), { "aria-live": "polite" }, fit.text),
         h(
           "div.bk-ed__size",
           null,
@@ -407,8 +688,17 @@
           out
         )
       );
-      dom.previews.appendChild(card);
+      dom.previews.appendChild(card.node);
     });
+    // Measured once the banners are laid out on the page.
+    cards.forEach(function (c) {
+      c.node.appendChild(specList(c));
+    });
+    placeHits();
+    if (refocus) {
+      var again = dom.previews.querySelector('.bk-hit[data-type="' + refocus + '"]');
+      if (again) again.focus({ preventScroll: true });
+    }
     if (focusType) {
       var target = dom.previews.querySelector(".is-focus");
       if (target) target.scrollIntoView({ block: "nearest" });
@@ -425,29 +715,7 @@
     dom.prev.disabled = idx <= 0;
     dom.next.disabled = idx === -1 || idx >= list.length - 1;
 
-    var img = row.image || {};
-    if (img.status === "ok") {
-      if (dom.photo.getAttribute("src") !== img.previewUrl) dom.photo.src = img.previewUrl;
-      dom.focusBox.classList.remove("is-empty");
-    } else {
-      dom.photo.removeAttribute("src");
-      dom.focusBox.classList.add("is-empty");
-    }
-    dom.imgStatus.textContent =
-      img.status === "ok"
-        ? (img.width ? img.width + "×" + img.height + " px" : "") + (row.imageUrl ? " · " + shorten(row.imageUrl) : "")
-        : img.status === "error"
-        ? img.error || "Bildet kunne ikke hentes"
-        : img.status === "missing"
-        ? "Ingen bildelenke i arket"
-        : "Henter bilde …";
-    dom.imgStatus.classList.toggle("is-bad", img.status === "error" || img.status === "missing");
-    dom.imgAgain.hidden = !/^https?:\/\//i.test(row.imageUrl) || img.status === "loading" || img.status === "waiting";
-    dom.focusNote.textContent = row.pos ? "· satt for hånd" : row.sheetFocus ? "· fra arket" : state.smartCrop && img.focus ? "· automatisk" : "· midten";
-    dom.autoFocus.hidden = !row.pos;
-    dom.zoom.value = row.zoom || 0;
-    paintZoom(row.zoom || 0);
-    placeDot();
+    renderMedia(row);
 
     if (document.activeElement !== dom.headline && dom.headline.value !== row.headline) dom.headline.value = row.headline;
     dom.count.textContent = window.BannerAutofit.countChars(dom.headline.value) + " tegn";
@@ -467,15 +735,10 @@
       .forEach(function (i) { dom.issues.appendChild(h("li.bk-issue.bk-issue--" + i.level, null, i.text)); });
   }
 
-  function shorten(url) {
-    var s = String(url);
-    return s.length > 60 ? s.slice(0, 40) + "…" + s.slice(-16) : s;
-  }
-
   function render() {
     if (!current) return;
+    renderPreviews(); // first: the media card reads the formats' photo areas
     renderLeft();
-    renderPreviews();
   }
 
   function open(rid, type) {
@@ -540,6 +803,8 @@
     if (what !== "product" || !dom) return;
     close();
     dom = null;
+    cards = [];
+    cardsKey = "";
   });
 
   store.on(function (what, payload) {

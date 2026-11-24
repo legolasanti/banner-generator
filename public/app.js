@@ -61,6 +61,13 @@
     posX: 50,
     posY: 50,
     zoom: 0,
+    // The photo's own pixel size, for the crop maths (builder/crop.js) and
+    // the «Lav oppløsning» warning.
+    imgW: 0,
+    imgH: 0,
+    // Where the photo also lives on the server (the puff media store), so a
+    // reload or Historikk can bring it back: { url, name, size }.
+    imageRef: null,
     // Headline scale per "<product>:<format type>" — ReadPeak's 308×380 and
     // Norsk Tipping's are the same box but different campaigns, so they keep
     // their own setting.
@@ -230,7 +237,12 @@
     dropzone: $("#dropzone"),
     fileInput: $("#fileInput"),
     dropzoneEmpty: $("#dropzoneEmpty"),
-    dropzoneFile: $("#dropzoneFile"),
+    mediaEmpty: $("#mediaEmpty"),
+    mediaCard: $("#mediaCard"),
+    mediaThumb: $("#mediaThumb"),
+    swapImage: $("#swapImage"),
+    resetCrop: $("#resetCrop"),
+    lowResWarn: $("#lowResWarn"),
     fileName: $("#fileName"),
     fileSize: $("#fileSize"),
     fileKind: $("#fileKind"),
@@ -249,7 +261,6 @@
     fetchUrlBtn: $("#fetchUrlBtn"),
 
     cropField: $("#cropField"),
-    cropFrame: $("#cropFrame"),
     cropImg: $("#cropImg"),
     zoomInput: $("#zoom"),
     zoomOut: $("#zoomOut"),
@@ -257,6 +268,9 @@
     posYInput: $("#posY"),
     posXOut: $("#posXOut"),
     posYOut: $("#posYOut"),
+    zoomRow: $("#zoomRow"),
+    posXRow: $("#posXRow"),
+    posYRow: $("#posYRow"),
 
     headline: $("#headline"),
     headlineCount: $("#headlineCount"),
@@ -313,12 +327,19 @@
     resultAltLabel: $("#resultAltLabel"),
 
     previewsList: $("#previewsList"),
+    previewSpec: $("#previewSpec"),
+    previewsBody: $(".previews__body"),
     // Format type → the .bn element inside its preview card. Rebuilt whenever
     // the product changes (see buildPreviewCards).
     previews: {},
+    // Format type → its hit layer (builder/stage.js).
+    hits: {},
     newsgridVinner: $("#showVinnerOnNewsgrid"), // Norsk Tipping only
 
     historyGrid: $("#historyGrid"),
+    historyFilters: $("#historyFilters"),
+    homeResume: $("#homeResume"),
+    homeResumeList: $("#homeResumeList"),
     historyEmpty: $("#historyEmpty"),
 
     openSettings: $("#openSettings"),
@@ -330,6 +351,7 @@
     setAnnonse: $("#setAnnonse"),
     setAge: $("#setAge"),
     iconPreview: $("#iconPreview"),
+    setPreview: $("#setPreview"),
     iconInput: $("#iconInput"),
     resetIcon: $("#resetIcon"),
     setQuality: $("#setQuality"),
@@ -473,6 +495,7 @@
       window.BannerVideo.render(el.previews[spec.type], spec.type, data);
     });
     scheduleHeadlineCheck();
+    scheduleSave();
   }
 
   // ---- headline fit --------------------------------------------------------
@@ -499,18 +522,119 @@
     return names.slice(0, -1).join(", ") + " og " + names[names.length - 1];
   }
 
+  /**
+   * The live fit line under the headline, worded like the Storformat's:
+   * green when it fits everywhere, amber when Auto had to shrink it, red
+   * when a format cuts it. Also lays the crop layers over the photos and
+   * refreshes the measurements, since all three read the rendered previews.
+   */
   function checkHeadlineFit() {
     // Hidden previews have no layout to measure; re-checked on return.
     if (!el.headlineWarn || el.viewNew.classList.contains("is-hidden")) return;
-    const cut = el.headline.value.trim()
-      ? productSpecs()
-          .filter((spec) => isHeadlineCut(el.previews[spec.type]))
-          .map((spec) => spec.name)
-      : [];
-    const where = cut.length > 2 && cut.length === productSpecs().length ? "alle formatene" : listNb(cut);
-    const text = cut.length ? "Kuttes i " + where + " – kort ned overskriften." : "";
+    layoutHits();
+    renderSpecTable();
+    const specs = productSpecs();
+    let text = "";
+    let tone = "";
+    if (el.headline.value.trim()) {
+      const cut = specs.filter((spec) => isHeadlineCut(el.previews[spec.type])).map((spec) => spec.name);
+      const shrunk = specs
+        .filter((spec) => isAuto(spec) && state.fit[spec.type] && getHl(spec.type) < 0.995)
+        .sort((a, b) => getHl(a.type) - getHl(b.type));
+      if (cut.length) {
+        const where = cut.length > 2 && cut.length === specs.length ? "alle formatene" : listNb(cut);
+        text = "For mye tekst – blir kuttet i " + where + ". Kort ned overskriften.";
+        tone = "is-bad";
+      } else if (shrunk.length) {
+        const s0 = shrunk[0];
+        text =
+          "Passer – overskriften er krympet til " + Math.round(getHl(s0.type) * 100) + " % i " + s0.name +
+          (shrunk.length > 1 ? ", og mindre krympet i " + (shrunk.length - 1) + " formater til." : ".");
+        tone = "is-warn";
+      } else {
+        text = specs.length > 1 ? "Passer i alle " + specs.length + " formatene." : "Passer.";
+        tone = "is-ok";
+      }
+    }
     if (el.headlineWarn.textContent !== text) el.headlineWarn.textContent = text;
-    el.headlineWarn.hidden = !text;
+    el.headlineWarn.className = "pu-fit" + (tone ? " " + tone : "");
+  }
+
+  /**
+   * The measurements under the previews, as the Storformat lists them: per
+   * format its size, the photo area and the headline's face and size, read
+   * off the rendered previews so they are what the files will have.
+   */
+  let specSig = "";
+  function renderSpecTable() {
+    if (!el.previewSpec) return;
+    const rows = productSpecs().map((spec) => {
+      const bn = el.previews[spec.type];
+      const hit = el.hits[spec.type];
+      const box = hit && hit.box();
+      const head = bn && bn.querySelector(".bn__headline");
+      let font = "–";
+      if (head) {
+        const cs = getComputedStyle(head);
+        const face = cs.fontFamily.split(",")[0].replace(/["']/g, "").trim();
+        const weight = Number(cs.fontWeight) >= 600 ? " Bold" : "";
+        font = face + weight + " " + Math.round(parseFloat(cs.fontSize)) + " px";
+      }
+      return [
+        spec.name,
+        spec.width + "×" + spec.height,
+        box && box.w ? box.w + "×" + box.h : spec.media.width + "×" + spec.media.height,
+        font,
+      ];
+    });
+    const sig = JSON.stringify(rows);
+    if (sig === specSig) return;
+    specSig = sig;
+    el.previewSpec.innerHTML = "";
+    const thead = document.createElement("thead");
+    const hr = document.createElement("tr");
+    ["Format", "Størrelse", "Bilde", "Overskrift"].forEach((t) => {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = t;
+      hr.appendChild(th);
+    });
+    thead.appendChild(hr);
+    const tbody = document.createElement("tbody");
+    rows.forEach((r) => {
+      const tr = document.createElement("tr");
+      r.forEach((cell, i) => {
+        const td = document.createElement(i ? "td" : "th");
+        if (!i) td.scope = "row";
+        td.textContent = cell;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    el.previewSpec.appendChild(thead);
+    el.previewSpec.appendChild(tbody);
+  }
+
+  /**
+   * A small drawing of the formats in a package, to scale with each other —
+   * the same idea as the Storformat's format cards.
+   */
+  function setDrawing(set) {
+    const specs = F.specsFor(state.product, set.id);
+    const all = productSpecs();
+    const maxW = Math.max.apply(null, all.map((s) => s.width));
+    const maxH = Math.max.apply(null, all.map((s) => s.height));
+    const k = Math.min(44 / maxW, 26 / maxH);
+    const wrap = document.createElement("span");
+    wrap.className = "bm-sizes";
+    wrap.setAttribute("aria-hidden", "true");
+    specs.forEach((spec) => {
+      const i = document.createElement("i");
+      i.style.width = Math.max(4, Math.round(spec.width * k)) + "px";
+      i.style.height = Math.max(4, Math.round(spec.height * k)) + "px";
+      wrap.appendChild(i);
+    });
+    return wrap;
   }
 
   // -------- product-driven UI ----------------------------------------------
@@ -524,6 +648,7 @@
     const specs = productSpecs();
     el.previewsList.innerHTML = "";
     el.previews = {};
+    el.hits = {};
     // One format (Nyhetsgrid) gets one centred column instead of half a row.
     el.previewsList.classList.toggle("is-single", specs.length === 1);
     // An odd number of two-up cards would leave the last one beside a hole.
@@ -567,6 +692,7 @@
       const bn = document.createElement("div");
       bn.className = "bn";
       scaler.appendChild(bn);
+      el.hits[spec.type] = window.BuilderStage.attach(scaler, stageCallbacks(spec));
       stage.appendChild(scaler);
       stageWrap.appendChild(stage);
 
@@ -676,8 +802,12 @@
       btn.dataset.val = set.id;
       // Up to four choices: every cell gets the same two lines (what, and how
       // many/which size), so «Kun Nyhetsgrid 190×190» never wraps on its own.
+      btn.appendChild(setDrawing(set));
       if (sets.length > 4) {
-        btn.textContent = set.label;
+        const main = document.createElement("span");
+        main.className = "seg__main";
+        main.textContent = set.label;
+        btn.appendChild(main);
       } else {
         const m = /^(.*?)\s+(\d+×\d+)$/.exec(set.label);
         const main = document.createElement("span");
@@ -709,21 +839,6 @@
     $$("[data-field]").forEach((node) => {
       node.classList.toggle("is-off", !F.hasField(state.product, node.dataset.field));
     });
-  }
-
-  /**
-   * Frame the drag-to-crop box to the photo area the product's biggest format
-   * actually uses, so what is framed here is what gets cropped. Formats within
-   * a product differ, but the largest is the one worth getting right.
-   */
-  function applyCropFrame() {
-    const biggest = productSpecs().reduce((best, spec) =>
-      spec.media.width * spec.media.height > best.media.width * best.media.height ? spec : best
-    );
-    const box = biggest.media;
-    el.cropFrame.style.aspectRatio = box.width + " / " + box.height;
-    const label = $(".crop__ratio");
-    if (label) label.textContent = "Bildeområde · " + box.width + "×" + box.height;
   }
 
   // Per-product wording, so the limits in the form match what the banner does.
@@ -766,7 +881,6 @@
         state.product === "readpeak" ? "vises kun på 308×380 — maks 2 linjer" : "vises kun på ReadPeak";
     }
 
-    applyCropFrame();
     applyMediaWording();
     updateBudgetNote();
     buildPreviewCards();
@@ -780,155 +894,212 @@
   }
 
   // -------- position / crop -------------------------------------------------
+  // One x/y/zoom for every format (the server renders the same way). It is
+  // changed from the sliders in the media card or by working on the photos
+  // in the previews (builder/stage.js); the previews are patched in place
+  // rather than re-rendered, so a drag stays smooth and videos keep playing.
+  const C = window.BannerCrop;
+
+  function cropStyle() {
+    return {
+      objectPosition: state.posX + "% " + state.posY + "%",
+      transform: "scale(" + (1 + state.zoom / 100) + ")",
+      transformOrigin: state.posX + "% " + state.posY + "%",
+    };
+  }
+
   function applyCropTransform() {
-    if (!el.cropImg) return;
-    var scale = 1 + state.zoom / 100;
-    el.cropImg.style.objectPosition = state.posX + "% " + state.posY + "%";
-    el.cropImg.style.transform = "scale(" + scale + ")";
-    el.cropImg.style.transformOrigin = state.posX + "% " + state.posY + "%";
+    const style = cropStyle();
+    // The thumbnail shows the photo whole; the crop is judged on the previews.
+    productSpecs().forEach((spec) => {
+      const bn = el.previews[spec.type];
+      if (!bn) return;
+      $$(".bn__img, .bn__video", bn).forEach((node) => Object.assign(node.style, style));
+    });
+  }
+
+  /** Photo boxes of the open product, in banner pixels. */
+  function mediaBoxes() {
+    return productSpecs().map((spec) => {
+      const hit = el.hits[spec.type];
+      const b = hit && hit.box();
+      return b && b.w ? { w: b.w, h: b.h } : { w: spec.media.width, h: spec.media.height };
+    });
+  }
+
+  /**
+   * The media card's crop controls: values, which directions can move at all
+   * (a slider that would do nothing is greyed out and says why), and the
+   * «Lav oppløsning» warning against the format that enlarges the photo most.
+   */
+  function refreshCropUi() {
+    el.posXInput.value = state.posX;
+    el.posYInput.value = state.posY;
+    el.zoomInput.value = state.zoom;
+    el.posXOut.textContent = Math.round(state.posX) + " %";
+    el.posYOut.textContent = Math.round(state.posY) + " %";
+    el.zoomOut.textContent = Math.round(state.zoom) + " %";
+    const has = !!state.imageDataUrl && state.imgW > 0;
+    const boxes = mediaBoxes();
+    const moves = has ? C.canMove(state.imgW, state.imgH, boxes, state.zoom) : { x: false, y: false };
+    [[el.posXInput, el.posXRow, moves.x], [el.posYInput, el.posYRow, moves.y]].forEach(([input, row, ok]) => {
+      input.disabled = !ok;
+      row.classList.toggle("is-disabled", !ok);
+      row.title = ok ? "" : "Zoom inn litt for å kunne flytte bildet denne veien";
+    });
+    let warn = "";
+    if (has) {
+      const worst = C.worstEnlargement(state.imgW, state.imgH, boxes, state.zoom, state.resolution);
+      const spec = productSpecs()[worst.index];
+      if (worst.factor > 1.05 && spec) {
+        warn =
+          "Lav oppløsning: forstørres " + Math.round(worst.factor * 100) + " % i " + spec.name +
+          " og kan bli uskarp. Bruk et større bilde, eller zoom ut.";
+      }
+    }
+    el.lowResWarn.textContent = warn;
+    el.lowResWarn.hidden = !warn;
   }
 
   function setPosition(x, y) {
-    state.posX = Math.max(0, Math.min(100, Math.round(x)));
-    state.posY = Math.max(0, Math.min(100, Math.round(y)));
-    el.posXInput.value = state.posX;
-    el.posYInput.value = state.posY;
-    el.posXOut.textContent = state.posX + "%";
-    el.posYOut.textContent = state.posY + "%";
+    state.posX = Math.max(0, Math.min(100, Math.round(x * 10) / 10));
+    state.posY = Math.max(0, Math.min(100, Math.round(y * 10) / 10));
     applyCropTransform();
-    renderPreviews();
+    refreshCropUi();
+    markStale();
+    scheduleSave();
   }
 
   function setZoom(z) {
-    state.zoom = Math.max(0, Math.min(30, Math.round(z)));
-    el.zoomInput.value = state.zoom;
-    el.zoomOut.textContent = state.zoom + "%";
+    state.zoom = Math.max(0, Math.min(C.MAX_ZOOM, Math.round(z * 10) / 10));
     applyCropTransform();
-    renderPreviews();
+    refreshCropUi();
+    markStale();
+    scheduleSave();
+  }
+
+  /** What one preview's photo layer does (see builder/stage.js). */
+  function stageCallbacks(spec) {
+    let base = null;
+    return {
+      hasMedia: () => !!state.imageDataUrl,
+      onPan: (dx, dy, box, phase) => {
+        if (phase === "start" || !base) base = { x: state.posX, y: state.posY };
+        const next = C.panBy(base, dx, dy, { iw: state.imgW, ih: state.imgH, bw: box.w, bh: box.h, zoom: state.zoom });
+        setPosition(next.x, next.y);
+      },
+      onZoom: (delta) => setZoom(state.zoom + delta),
+      onReset: resetCrop,
+      onFile: (file) => handleFile(file),
+      onPick: () => {
+        if (!state.videoBusy) el.fileInput.click();
+      },
+      name: spec.name,
+    };
+  }
+
+  function resetCrop() {
+    state.zoom = 0;
+    setPosition(50, 50);
+  }
+
+  /** Lay each hit layer over its format's photo area (after a render or resize). */
+  function layoutHits() {
+    productSpecs().forEach((spec) => {
+      const hit = el.hits[spec.type];
+      const bn = el.previews[spec.type];
+      if (!hit || !bn) return;
+      const stage = bn.closest(".preview-stage");
+      const scale = stage ? parseFloat(stage.style.getPropertyValue("--scale")) || 1 : 1;
+      hit.layout(bn, spec.name, scale);
+    });
+    refreshCropUi();
+  }
+
+  /** Progress on every photo while a video uploads and is processed. */
+  function setHitsBusy(progress, text) {
+    Object.keys(el.hits).forEach((type) => el.hits[type].setBusy(progress, text));
   }
 
   function initDrag() {
-    let dragging = false;
-    let startX = 0, startY = 0, baseX = 50, baseY = 50, w = 1, h = 1;
-
-    el.cropFrame.addEventListener("pointerdown", (e) => {
-      if (!state.imageDataUrl) return;
-      dragging = true;
-      const rect = el.cropFrame.getBoundingClientRect();
-      w = rect.width; h = rect.height;
-      startX = e.clientX; startY = e.clientY;
-      baseX = state.posX; baseY = state.posY;
-      el.cropFrame.setPointerCapture(e.pointerId);
-      e.preventDefault();
-    });
-    el.cropFrame.addEventListener("pointermove", (e) => {
-      if (!dragging) return;
-      // Drag the photo: moving right reveals the left side → posX decreases.
-      const dx = ((e.clientX - startX) / w) * 100 * 1.25;
-      const dy = ((e.clientY - startY) / h) * 100 * 1.25;
-      setPosition(baseX - dx, baseY - dy, true);
-    });
-    const end = (e) => {
-      if (!dragging) return;
-      dragging = false;
-      try { el.cropFrame.releasePointerCapture(e.pointerId); } catch (_) {}
-    };
-    el.cropFrame.addEventListener("pointerup", end);
-    el.cropFrame.addEventListener("pointercancel", end);
-
     el.posXInput.addEventListener("input", () => setPosition(+el.posXInput.value, state.posY));
     el.posYInput.addEventListener("input", () => setPosition(state.posX, +el.posYInput.value));
     el.zoomInput.addEventListener("input", () => setZoom(+el.zoomInput.value));
+    el.resetCrop.addEventListener("click", resetCrop);
+    // Files dropped anywhere on the previews (not on a photo) load as well.
+    const body = el.previewsBody;
+    if (body) {
+      body.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        body.classList.add("is-drop");
+      });
+      body.addEventListener("dragleave", (e) => {
+        if (!body.contains(e.relatedTarget)) body.classList.remove("is-drop");
+      });
+      body.addEventListener("drop", (e) => {
+        e.preventDefault();
+        body.classList.remove("is-drop");
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handleFile(file);
+      });
+    }
   }
 
   // -------- upload ----------------------------------------------------------
-  /**
-   * Put the form back the way a fresh page load leaves it.
-   *
-   * A new photo means a new banner, so everything the previous one left behind
-   * goes: the copy, the appearance and download choices, and the result panel
-   * with its download links — those links point at the PREVIOUS generation, and
-   * a stale "Last ned alle 4" sitting under a new photo is how the wrong file
-   * ends up at the ad server.
-   *
-   * Deliberately kept: the photo itself (the caller is mid-way through applying
-   * it), the open product tab, and everything in Innstillinger — those are saved
-   * preferences, not part of this banner.
-   */
-  function resetForm() {
-    // Copy
-    el.headline.value = "";
-    el.subtitle.value = "";
-    el.customVinner.value = "";
-    el.imageUrl.value = "";
-    updateCounters();
-    // Per-product values fall back to their own defaults when the map is empty.
-    state.brandLabels = {};
-    state.ctaText = "Les mer";
-    if (el.gameType.options.length) el.gameType.selectedIndex = 0;
-    onGameChange();
-
-    // Appearance
-    state.lesMerStyle = "text";
-    segmentedSet(el.lesMerStyle, "text");
-    state.accentColor = "#2f2f2f";
-    el.accentColor.value = "#2f2f2f";
-    if (el.accentHex) el.accentHex.textContent = "#2f2f2f";
-    state.houseWeight = "bold";
-    segmentedSet(el.houseWeight, "bold");
-
-    // Advanced — sizes are rebuilt from state.hl, so emptying it is the reset.
-    state.hl = {};
-    state.hlAuto = {};
-    state.subtitleScale = 1;
-    state.lesMerSize = 17;
-    el.lesMerSize.value = 17;
-    el.lesMerSizeOut.textContent = "17";
-    state.resolution = 1;
-    segmentedSet(el.resolution, 1);
-    state.format = state.settings.export.format || "png";
-    segmentedSet(el.formatSel, state.format);
-    el.advPanel.hidden = true;
-    el.advToggle.setAttribute("aria-expanded", "false");
-
-    // Download
-    el.filename.value = "";
-    state.tags = {};
-    el.clickUrl.value = "";
-    state.downloadSets = {};
-    state.outputType = "image";
-    segmentedSet(el.outputType, "image");
-    state.showVinnerOnNewsgrid = false;
-    el.newsgridVinner.checked = false;
-    setFieldError(el.clickUrl, el.clickUrlError, "");
-
-    hideResult();
-    applyOutputType();
-    // Rebuilds the previews, the size sliders and the packages, and re-seeds
-    // Merkevare / «Les mer» from the product's defaults.
-    applyProduct(state.product);
+  /** Empty state (drop zone + link) or the media card. */
+  function showMediaCard(on) {
+    el.mediaEmpty.hidden = on;
+    el.mediaCard.hidden = !on;
   }
 
-  // Shared by both upload and URL-fetch: store the image (as a blob, so the
-  // generate request works identically for both paths) and reveal the cropper.
-  // A new photo starts a new banner — see resetForm().
-  function applyImage(blob, dataUrl, name, size, fromVideo) {
+  /** «bilde.jpg», «2400×1600 · 1,2 MB» in the media card. */
+  function describeFile(size) {
+    const parts = [];
+    if (state.imgW) parts.push(state.imgW + "×" + state.imgH);
+    if (size) parts.push(formatBytes(size));
+    return parts.join(" · ");
+  }
+
+  // Shared by upload, URL-fetch, a video's still and a restored draft: store
+  // the image (as a blob, so the generate request works identically for all
+  // of them) and show the media card. Like the Storformat, a new photo keeps
+  // the text and settings — only the finished download goes, since it was
+  // made from the old photo. `opts.keepCrop` keeps the framing (a new still
+  // from the same video, or a restored draft).
+  function applyImage(blob, dataUrl, name, size, fromVideo, opts) {
+    const o = opts || {};
     // A new photo replaces a video too; only the video's own still keeps it.
     if (!fromVideo) dropVideo();
     state.imageBlob = blob;
     state.imageDataUrl = dataUrl;
     state.imageName = name || "bilde.png";
+    if (!fromVideo) state.imageRef = o.ref || null;
     el.cropImg.src = dataUrl;
     el.fileName.textContent = state.imageName;
     el.fileSize.textContent = size ? formatBytes(size) : "";
-    el.dropzoneEmpty.hidden = true;
-    el.dropzoneFile.hidden = false;
+    showMediaCard(true);
     el.cropField.hidden = false;
-    setZoom(0);
-    setPosition(50, 50);
-    el.generateBtn.disabled = false;
-    el.generateHint.hidden = true;
-    resetForm();
+    hideResult();
+    const probe = new Image();
+    probe.onload = () => {
+      if (state.imageDataUrl !== dataUrl) return;
+      state.imgW = probe.naturalWidth;
+      state.imgH = probe.naturalHeight;
+      if (!state.video) el.fileSize.textContent = describeFile(size);
+      refreshCropUi();
+    };
+    probe.src = dataUrl;
+    if (!o.keepCrop) {
+      state.zoom = 0;
+      state.posX = 50;
+      state.posY = 50;
+    }
+    setLoading(false);
+    renderPreviews();
+    refreshCropUi();
+    // Keep a copy on the server so the draft survives a reload (not for a
+    // video's still: that is cut from the video again).
+    if (!fromVideo && !state.imageRef) storeImageCopy(blob, dataUrl, state.imageName, size);
   }
 
   function handleFile(file) {
@@ -1012,20 +1183,25 @@
 
   // Removing the photo ends the banner it belonged to, so the form goes back to
   // its starting state — same as loading a new one (see resetForm).
+  // Like the Storformat's «Fjern»: the photo goes, the text and settings stay.
   function clearImage() {
     dropVideo();
     state.imageBlob = null;
     state.imageDataUrl = null;
+    state.imageRef = null;
+    state.imgW = 0;
+    state.imgH = 0;
     el.fileInput.value = "";
     el.cropImg.removeAttribute("src");
-    el.dropzoneEmpty.hidden = false;
-    el.dropzoneFile.hidden = true;
+    showMediaCard(false);
     el.cropField.hidden = true;
-    el.generateBtn.disabled = true;
-    el.generateHint.hidden = false;
-    setZoom(0);
-    setPosition(50, 50);
-    resetForm();
+    state.zoom = 0;
+    state.posX = 50;
+    state.posY = 50;
+    hideResult();
+    setLoading(false);
+    renderPreviews();
+    refreshCropUi();
   }
 
   // -------- video -----------------------------------------------------------
@@ -1086,6 +1262,9 @@
       phase === "processing"
         ? "Behandler videoen … dette kan ta et halvt minutt"
         : "Laster opp " + Math.round(fraction * 100) + " % av " + formatBytes(state.videoSize);
+    // The same progress right on the photos, as in the Storformat.
+    if (phase === "processing") setHitsBusy("work", "Behandler videoen …");
+    else setHitsBusy(fraction, "Laster opp " + Math.round(fraction * 100) + " %");
   }
 
   /** Forget the video (and any upload of one); the still, if any, stays. */
@@ -1099,6 +1278,7 @@
     el.fileProgress.hidden = true;
     el.fileKind.hidden = true;
     el.videoField.hidden = true;
+    setHitsBusy(null);
   }
 
   function handleVideo(file) {
@@ -1123,8 +1303,9 @@
     state.videoSize = file.size;
     el.fileName.textContent = state.videoName;
     el.fileKind.hidden = false;
-    el.dropzoneEmpty.hidden = true;
-    el.dropzoneFile.hidden = false;
+    showMediaCard(true);
+    el.cropImg.removeAttribute("src");
+    el.cropField.hidden = true;
     showVideoProgress(0, "upload");
     setLoading(false);
 
@@ -1144,12 +1325,17 @@
       });
   }
 
-  /** The master is ready: pick a first still, then hand it to the builder. */
-  async function startFromVideo(info, job) {
+  /**
+   * The master is ready: pick a first still, then hand it to the builder.
+   * `restore` = { time } when a saved draft brings an existing master back.
+   */
+  async function startFromVideo(info, job, restore) {
     const grabber = window.BannerVideo.frameGrabber(info.url);
     // Not the very first frame — that is often black or a fade — but early
     // enough to be what the video opens on.
-    const t = Math.round(Math.min(1, info.duration / 3) * 10) / 10;
+    const t = restore
+      ? Math.max(0, Math.min(Number(restore.time) || 0, info.duration - 0.05))
+      : Math.round(Math.min(1, info.duration / 3) * 10) / 10;
     let frame;
     try {
       await grabber.ready;
@@ -1162,8 +1348,9 @@
       grabber.destroy();
       return; // removed or replaced while the frame was being made
     }
-    applyImage(frame.blob, frame.dataUrl, stillName(), state.videoSize, true);
+    applyImage(frame.blob, frame.dataUrl, stillName(), state.videoSize, true, { keepCrop: !!restore });
     state.video = info;
+    setHitsBusy(null);
     state.videoGrabber = grabber;
     state.videoUpload = null;
     state.videoBusy = false;
@@ -1177,9 +1364,11 @@
     el.videoTime.value = String(t);
     el.videoTimeOut.textContent = formatSeconds(t);
     // The video only plays in HTML5, so that is what a video upload is for.
-    state.outputType = "html";
-    segmentedSet(el.outputType, "html");
-    applyOutputType();
+    if (!restore) {
+      state.outputType = "html";
+      segmentedSet(el.outputType, "html");
+      applyOutputType();
+    }
     applyMediaWording();
     renderPreviews();
   }
@@ -1204,28 +1393,49 @@
         state.imageName = stillName();
         el.cropImg.src = frame.dataUrl;
         renderPreviews();
+        applyCropTransform();
       })
       .catch((err) => toast(err.message || "Kunne ikke lage stillbilde", "err", "video"));
   }
 
   function initUpload() {
     el.videoTime.addEventListener("input", onVideoTime);
-    el.dropzone.addEventListener("click", (e) => {
-      if (e.target.closest("#removeImage")) return;
-      // Don't reopen the picker when a file is loaded or a video is on its way.
-      if (state.imageDataUrl || state.videoBusy) return;
+    el.dropzone.addEventListener("click", () => {
+      // Don't reopen the picker while a video is on its way.
+      if (state.videoBusy) return;
       el.fileInput.click();
     });
     el.dropzone.addEventListener("keydown", (e) => {
-      if ((e.key === "Enter" || e.key === " ") && !state.imageDataUrl && !state.videoBusy) {
+      if ((e.key === "Enter" || e.key === " ") && !state.videoBusy) {
         e.preventDefault();
         el.fileInput.click();
       }
     });
-    el.fileInput.addEventListener("change", () => handleFile(el.fileInput.files[0]));
-    el.removeImage.addEventListener("click", (e) => {
+    el.fileInput.addEventListener("change", () => {
+      handleFile(el.fileInput.files[0]);
+      el.fileInput.value = "";
+    });
+    el.removeImage.addEventListener("click", () => clearImage());
+    const swap = () => el.fileInput.click();
+    el.swapImage.addEventListener("click", swap);
+    el.mediaThumb.addEventListener("click", swap);
+    // The media card takes a dropped file too.
+    ["dragenter", "dragover"].forEach((ev) =>
+      el.mediaCard.addEventListener(ev, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        el.mediaCard.classList.add("is-drop");
+      })
+    );
+    el.mediaCard.addEventListener("dragleave", (e) => {
+      if (!el.mediaCard.contains(e.relatedTarget)) el.mediaCard.classList.remove("is-drop");
+    });
+    el.mediaCard.addEventListener("drop", (e) => {
+      e.preventDefault();
       e.stopPropagation();
-      clearImage();
+      el.mediaCard.classList.remove("is-drop");
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) handleFile(file);
     });
 
     ["dragenter", "dragover"].forEach((ev) =>
@@ -1676,6 +1886,7 @@
       if (!isFinite(scale) || scale <= 0) scale = max;
       stage.style.setProperty("--scale", scale.toFixed(4));
     });
+    layoutHits();
   }
 
   // -------- generate --------------------------------------------------------
@@ -1719,9 +1930,6 @@
     el.form.addEventListener("click", (e) => {
       const seg = e.target.closest(".seg");
       if (seg && !seg.closest("#downloadSet, #outputType, .house-mode")) markStale();
-    });
-    el.cropFrame.addEventListener("pointermove", (e) => {
-      if (e.buttons) markStale();
     });
   }
 
@@ -1894,6 +2102,8 @@
     // The still above is the photo either way; the video rides along only where
     // it plays (the server applies the same rule).
     if (videoActive() && outputType === "html") fd.append("videoId", state.video.id);
+    // Saved next to the files, so Historikk can open this banner again.
+    fd.append("project", JSON.stringify(draftDoc()));
 
     try {
       const res = await fetch("/api/generate", { method: "POST", body: fd });
@@ -1965,14 +2175,67 @@
     renderHistory(items);
   }
 
+  /** The tool an entry came from, as the card's tag and the filter chips say it. */
+  function historyLabel(entry) {
+    return entry.kind === "wallpaper"
+      ? "Wallpaper"
+      : entry.kind === "bulk"
+      ? "Bulk"
+      : entry.kind === "live"
+      ? "NT Live"
+      : entry.kind === "puff"
+      ? "Artikkelpuff"
+      : entry.kind === "ntstor"
+      ? "NT Storformat"
+      : F.getProduct(entry.product).label;
+  }
+
+  let historyItems = [];
+  let historyFilter = "";
+
+  /** «Alle 18», «Norsk Tipping 4», … — only tools that have entries. */
+  function renderHistoryFilters() {
+    const counts = new Map();
+    historyItems.forEach((entry) => {
+      const label = historyLabel(entry);
+      counts.set(label, (counts.get(label) || 0) + 1);
+    });
+    if (historyFilter && !counts.has(historyFilter)) historyFilter = "";
+    el.historyFilters.innerHTML = "";
+    el.historyFilters.hidden = counts.size < 2;
+    const chip = (label, value, n) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip" + (historyFilter === value ? " is-active" : "");
+      b.setAttribute("aria-pressed", historyFilter === value ? "true" : "false");
+      b.textContent = label;
+      const count = document.createElement("span");
+      count.className = "history__chip-n";
+      count.textContent = String(n);
+      b.appendChild(count);
+      b.addEventListener("click", () => {
+        historyFilter = value;
+        renderHistory(historyItems);
+      });
+      el.historyFilters.appendChild(b);
+    };
+    chip("Alle", "", historyItems.length);
+    Array.from(counts.keys())
+      .sort((a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b, "nb"))
+      .forEach((label) => chip(label, label, counts.get(label)));
+  }
+
   function renderHistory(items) {
+    historyItems = items;
     el.historyGrid.innerHTML = "";
     if (!items.length) {
+      el.historyFilters.hidden = true;
       el.historyEmpty.hidden = false;
       return;
     }
     el.historyEmpty.hidden = true;
-    items.forEach((entry, i) => {
+    renderHistoryFilters();
+    items.filter((entry) => !historyFilter || historyLabel(entry) === historyFilter).forEach((entry, i) => {
       const card = document.createElement("article");
       card.className = "hcard";
       card.style.animationDelay = Math.min(i * 0.03, 0.4) + "s";
@@ -1994,8 +2257,7 @@
       // Entries predating the three-product split are Norsk Tipping.
       const tag = document.createElement("span");
       tag.className = "hcard__tag";
-      tag.textContent =
-        entry.kind === "wallpaper" ? "Wallpaper" : entry.kind === "bulk" ? "Bulk" : entry.kind === "live" ? "NT Live" : entry.kind === "puff" ? "Artikkelpuff" : entry.kind === "ntstor" ? "NT Storformat" : F.getProduct(entry.product).label;
+      tag.textContent = historyLabel(entry);
       name.appendChild(tag);
       const head = document.createElement("div");
       head.className = "hcard__head";
@@ -2042,9 +2304,11 @@
         dl.classList.add("hcard__wide");
       }
 
-      // NT Live, Artikkelpuff and Wallpaper keep their document
-      // (project.json), so they can be reopened, changed and exported again.
+      // NT Live, Artikkelpuff, Storformat, Wallpaper and now the banners keep
+      // their document (project.json), so they can be reopened, changed and
+      // exported again.
       const reopen = entry.project && {
+        banner: () => openBannerProject(entry),
         live: () => {
           switchTab("live", false, true);
           window.NTLIVE.main.openProject("/" + entry.folderPath + entry.project);
@@ -2062,7 +2326,7 @@
           switchTab("wallpaper", false, true);
           window.WPE.main.openProject("/" + entry.folderPath + entry.project);
         },
-      }[entry.kind];
+      }[entry.kind || "banner"];
       if (reopen) {
         const edit = button("button", "Åpne i editoren");
         edit.type = "button";
@@ -2199,7 +2463,10 @@
     el.viewStor.tabIndex = isStor ? 0 : -1;
     el.viewNew.tabIndex = isBuilder ? 0 : -1;
     el.viewHistory.tabIndex = isHistory ? 0 : -1;
-    if (isHome) return;
+    if (isHome) {
+      renderResume();
+      return;
+    }
     if (isHistory) {
       loadHistory();
       return;
@@ -2475,6 +2742,7 @@
     state._lastFocused = document.activeElement;
     fillSettingsForm(state.settings);
     state._settingsSaved = settingsSnapshot();
+    renderSettingsPreview();
     el.drawerOverlay.hidden = false;
     el.drawer.removeAttribute("inert");
     el.drawer.setAttribute("aria-hidden", "false");
@@ -2562,7 +2830,34 @@
     }
   }
 
+  /**
+   * The mark preview in Innstillinger: Norsk Tipping's Mobil banner with the
+   * texts and mark as they stand in the form (not yet saved), and the photo
+   * and headline from the builder when there is one.
+   */
+  function renderSettingsPreview() {
+    if (!el.setPreview || !window.renderBanner) return;
+    const preset = state.settings.gamePresets && state.settings.gamePresets[0];
+    window.renderBanner(el.setPreview, "mobile", {
+      product: "norsktipping",
+      hideAgeBadge: false,
+      imageDataUrl: state.imageDataUrl,
+      placeholderUrl: "assets/placeholder.svg",
+      imagePositionX: state.posX,
+      imagePositionY: state.posY,
+      imageZoom: state.zoom,
+      headline: el.headline.value || "Overskrift kommer her",
+      vinnersjanse: preset ? preset.vinnersjanse : "",
+      headlineScales: {},
+      ageIconUrl: el.iconPreview.getAttribute("src") || ageIconUrl(),
+      annonseText: el.setAnnonse.value || el.setAnnonse.placeholder,
+      ageBadgeText: el.setAge.value || el.setAge.placeholder,
+    });
+  }
+
   function initSettings() {
+    [el.setAnnonse, el.setAge].forEach((input) => input.addEventListener("input", renderSettingsPreview));
+    el.iconPreview.addEventListener("load", renderSettingsPreview);
     el.openSettings.addEventListener("click", openDrawer);
     el.closeSettings.addEventListener("click", closeDrawer);
     el.drawerOverlay.addEventListener("click", closeDrawer);
@@ -2589,6 +2884,291 @@
       el.iconInput.value = "";
     });
     el.resetIcon.addEventListener("click", resetIcon);
+  }
+
+  // -------- draft (survives a reload) ---------------------------------------
+  // Like the Storformat: the banner being made is kept in localStorage, so a
+  // reload or a closed tab does not lose it. Only references are stored — the
+  // photo itself is kept on the server (the puff media store), a video is the
+  // master the server already holds (lib/video.js keeps it for 21 days).
+  // The same document is sent with every generation and saved next to it,
+  // which is what «Åpne i editoren» in Historikk opens.
+  const DRAFT_KEY = "abc-banner-draft-v1";
+  let saveTimer = 0;
+  let restoring = false;
+
+  /** The banner being made, as plain data (no photo bytes). */
+  function draftDoc() {
+    const media = state.video
+      ? { kind: "video", video: state.video, time: state.videoTime, name: state.videoName, size: state.videoSize }
+      : state.imageRef
+      ? { kind: "image", url: state.imageRef.url, name: state.imageName, size: state.imageRef.size || 0 }
+      : null;
+    return {
+      v: 1,
+      product: state.product,
+      headline: el.headline.value,
+      subtitle: el.subtitle.value,
+      brandLabels: Object.assign({}, state.brandLabels),
+      ctaText: state.ctaText,
+      game: el.gameType.value,
+      customVinner: el.customVinner.value,
+      showVinnerOnNewsgrid: state.showVinnerOnNewsgrid,
+      lesMerStyle: state.lesMerStyle,
+      accentColor: state.accentColor,
+      houseWeight: state.houseWeight,
+      hl: Object.assign({}, state.hl),
+      hlAuto: Object.assign({}, state.hlAuto),
+      subtitleScale: state.subtitleScale,
+      lesMerSize: state.lesMerSize,
+      resolution: state.resolution,
+      format: state.format,
+      filename: el.filename.value,
+      tags: Object.assign({}, state.tags),
+      clickUrl: el.clickUrl.value,
+      downloadSets: Object.assign({}, state.downloadSets),
+      outputType: state.outputType,
+      posX: state.posX,
+      posY: state.posY,
+      zoom: state.zoom,
+      media,
+    };
+  }
+
+  function scheduleSave() {
+    if (restoring) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      try {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify(draftDoc()));
+      } catch (_) {
+        /* private mode or full storage: the work simply does not survive a reload */
+      }
+    }, 250);
+  }
+
+  /** Keep a copy of a new photo on the server, for the draft. */
+  function storeImageCopy(blob, dataUrl, name, size) {
+    const fd = new FormData();
+    fd.append("file", blob, name);
+    fetch("/api/puff/media", { method: "POST", body: fd })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((up) => {
+        // Only if the photo is still the one that was sent.
+        if (!up || !up.url || state.imageDataUrl !== dataUrl) return;
+        state.imageRef = { url: up.url, size: size || up.bytes || 0 };
+        scheduleSave();
+      })
+      .catch(() => {
+        /* the banner still works; only a reload would lose the photo */
+      });
+  }
+
+  const num = (v, lo, hi, fallback) => {
+    const n = Number(v);
+    return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback;
+  };
+  const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+
+  /** Fill the form from a saved document (a draft or a Historikk project). */
+  function applyDraftFields(d) {
+    el.headline.value = str(d.headline, 120);
+    el.subtitle.value = str(d.subtitle, 120);
+    state.brandLabels = obj(d.brandLabels);
+    state.ctaText = str(d.ctaText, 40) || "Les mer";
+    if (d.game && $$("option", el.gameType).some((o) => o.value === d.game)) el.gameType.value = d.game;
+    el.customVinner.value = str(d.customVinner, 120);
+    onGameChange();
+    state.showVinnerOnNewsgrid = !!d.showVinnerOnNewsgrid;
+    el.newsgridVinner.checked = state.showVinnerOnNewsgrid;
+    state.lesMerStyle = d.lesMerStyle === "button" ? "button" : "text";
+    segmentedSet(el.lesMerStyle, state.lesMerStyle);
+    state.accentColor = /^#[0-9a-fA-F]{6}$/.test(d.accentColor || "") ? d.accentColor : "#2f2f2f";
+    el.accentColor.value = state.accentColor;
+    if (el.accentHex) el.accentHex.textContent = state.accentColor;
+    state.houseWeight = d.houseWeight === "regular" ? "regular" : "bold";
+    segmentedSet(el.houseWeight, state.houseWeight);
+    state.hl = obj(d.hl);
+    state.hlAuto = obj(d.hlAuto);
+    state.subtitleScale = num(d.subtitleScale, 0.5, 2, 1);
+    state.lesMerSize = num(d.lesMerSize, 10, 40, 17);
+    el.lesMerSize.value = state.lesMerSize;
+    el.lesMerSizeOut.textContent = String(state.lesMerSize);
+    state.resolution = [1, 1.5, 2].indexOf(Number(d.resolution)) !== -1 ? Number(d.resolution) : 1;
+    segmentedSet(el.resolution, state.resolution);
+    if (["png", "jpeg", "auto"].indexOf(d.format) !== -1) {
+      state.format = d.format;
+      segmentedSet(el.formatSel, state.format);
+    }
+    el.filename.value = str(d.filename, 120);
+    state.tags = obj(d.tags);
+    el.clickUrl.value = str(d.clickUrl, 2000);
+    state.downloadSets = obj(d.downloadSets);
+    state.outputType = d.outputType === "html" ? "html" : "image";
+    segmentedSet(el.outputType, state.outputType);
+    state.posX = num(d.posX, 0, 100, 50);
+    state.posY = num(d.posY, 0, 100, 50);
+    state.zoom = num(d.zoom, 0, C.MAX_ZOOM, 0);
+    updateCounters();
+    updateTagSummary();
+    applyOutputType();
+    applyProduct(state.product);
+  }
+
+  /** Bring a saved document's photo or video back. Resolves either way. */
+  async function applyDraftMedia(media) {
+    if (!media) return;
+    if (media.kind === "video" && media.video && media.video.url) {
+      const alive = await fetch(media.video.url, { method: "HEAD" }).then((r) => r.ok, () => false);
+      if (!alive) {
+        toast("Videoen er ikke lenger på serveren – last den opp på nytt. Stillbildet er hentet.", "err", "video");
+        if (media.still) await applyDraftMedia({ kind: "image", url: media.still, name: "stillbilde.jpg" });
+        return;
+      }
+      state.videoName = str(media.name, 200) || "video.mp4";
+      state.videoSize = Number(media.size) || 0;
+      state.videoBusy = true;
+      const job = { abort() {} };
+      state.videoUpload = job;
+      showMediaCard(true);
+      el.fileName.textContent = state.videoName;
+      el.fileKind.hidden = false;
+      setHitsBusy("work", "Henter videoen …");
+      try {
+        await startFromVideo(media.video, job, { time: media.time });
+      } catch (_) {
+        dropVideo();
+        clearImage();
+      }
+      return;
+    }
+    if (media.kind === "image" && typeof media.url === "string" && /^\/(puff-assets|history)\//.test(media.url)) {
+      setHitsBusy("work", "Henter bildet …");
+      try {
+        const res = await fetch(media.url);
+        if (!res.ok) throw new Error("gone");
+        const blob = await res.blob();
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+        applyImage(blob, dataUrl, str(media.name, 200) || "bilde.jpg", Number(media.size) || blob.size, false, {
+          keepCrop: true,
+          ref: { url: media.url, size: Number(media.size) || blob.size },
+        });
+      } catch (_) {
+        toast("Bildet fra forrige økt finnes ikke lenger – last det opp på nytt.", "err", "fetch");
+      } finally {
+        setHitsBusy(null);
+      }
+    }
+  }
+
+  async function openDoc(d) {
+    restoring = true;
+    try {
+      applyDraftFields(d);
+      await applyDraftMedia(d.media);
+      applyCropTransform();
+      refreshCropUi();
+    } finally {
+      restoring = false;
+    }
+    applyAutoFit();
+    scheduleSave();
+  }
+
+  function restoreDraft() {
+    let d = null;
+    try {
+      d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    } catch (_) {
+      d = null;
+    }
+    if (d && d.v === 1) return openDoc(d);
+    return Promise.resolve();
+  }
+
+  /** «Åpne i editoren» on a banner in Historikk. */
+  async function openBannerProject(entry) {
+    try {
+      const res = await fetch("/" + entry.folderPath + entry.project);
+      if (!res.ok) throw new Error();
+      const p = await res.json();
+      const product = F.PRODUCTS[entry.product] ? entry.product : state.product;
+      if (product === "houseads") setHouseMode("bannere");
+      if (product === "norsktipping") setNtMode("bannere");
+      switchTab(product, false, true);
+      dropVideo();
+      if (state.imageDataUrl) clearImage();
+      await openDoc(p.doc || {});
+      toast("Banneret er åpnet – endre og generer det på nytt.", "ok", "reopen");
+    } catch (_) {
+      toast("Kunne ikke åpne banneret.", "err", "reopen");
+    }
+  }
+
+  /**
+   * Oversikt: one card per builder that has unfinished work in this browser —
+   * the banners, the Storformat and the Artikkelpuff keep a draft.
+   */
+  function renderResume() {
+    if (!el.homeResume) return;
+    const read = (key) => {
+      try {
+        return JSON.parse(localStorage.getItem(key) || "null");
+      } catch (_) {
+        return null;
+      }
+    };
+    const firstHeadline = (doc) => {
+      if (!doc) return "";
+      const stories = Array.isArray(doc.stories) ? doc.stories : [];
+      const hit = stories.map((st) => st && st.headline).filter(Boolean)[0];
+      return String(hit || doc.headline || "").replace(/\s+/g, " ").trim();
+    };
+    const hasMedia = (doc) =>
+      !!doc && Array.isArray(doc.stories) && doc.stories.some((st) => st && st.src);
+    const items = [];
+    const banner = read(DRAFT_KEY);
+    if (banner && (banner.media || (banner.headline || "").trim())) {
+      const product = F.PRODUCTS[banner.product] ? banner.product : "norsktipping";
+      items.push({ tool: F.getProduct(product).label + " · bannere", text: firstHeadline(banner), href: "#/" + product, media: !!banner.media });
+    }
+    const stor = read("ntstor:v1");
+    if (stor && stor.doc && (firstHeadline(stor.doc) || hasMedia(stor.doc))) {
+      items.push({ tool: "Norsk Tipping · Storformat", text: firstHeadline(stor.doc), href: "#/norsktipping/stor", media: hasMedia(stor.doc) });
+    }
+    const puffDraft = read("puff:v1");
+    if (puffDraft && puffDraft.doc && (firstHeadline(puffDraft.doc) || hasMedia(puffDraft.doc))) {
+      items.push({ tool: "Houseads · Artikkelpuff", text: firstHeadline(puffDraft.doc), href: "#/houseads/puff", media: hasMedia(puffDraft.doc) });
+    }
+    el.homeResumeList.innerHTML = "";
+    items.forEach((it) => {
+      const a = document.createElement("a");
+      a.className = "resume";
+      a.href = it.href;
+      const tool = document.createElement("span");
+      tool.className = "resume__tool";
+      tool.textContent = it.tool;
+      const text = document.createElement("span");
+      text.className = "resume__text";
+      text.textContent = it.text ? "«" + it.text + "»" : it.media ? "Bilde lastet opp, ingen overskrift ennå" : "Uten overskrift";
+      const go = document.createElement("span");
+      go.className = "resume__go";
+      go.textContent = "Fortsett";
+      go.setAttribute("aria-hidden", "true");
+      a.append(tool, text, go);
+      el.homeResumeList.appendChild(a);
+    });
+    el.homeResume.hidden = !items.length;
+  }
+
+  function initDraft() {
+    ["input", "change", "click"].forEach((ev) => el.form.addEventListener(ev, scheduleSave));
   }
 
   // -------- boot ------------------------------------------------------------
@@ -2624,6 +3204,7 @@
     initSettings();
     el.form.addEventListener("submit", onGenerate);
     initStale();
+    initDraft();
     el.generateBtn.disabled = true;
 
     await loadSettings();
@@ -2635,6 +3216,7 @@
     // Builds the previews, the size sliders and the packages for the product
     // whose tab is open, then renders everything.
     applyProduct(state.product);
+    restoreDraft();
     state.houseMode = houseModeFromHash();
     $$("[data-house-mode]").forEach((b) => b.classList.toggle("is-active", b.dataset.houseMode === state.houseMode));
     state.ntMode = ntModeFromHash();

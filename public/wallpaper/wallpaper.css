@@ -607,6 +607,28 @@ button.wp-frametag:focus-visible { outline: none; box-shadow: var(--shadow-focus
 .wp-emptycard__acts > .wp-btn--primary { grid-column: 1 / -1; }
 
 .wp-sel { position: absolute; inset: 0; pointer-events: none; }
+/* An image on its way up: a veil over where it lands, with a progress bar. */
+.wp-uploads { position: absolute; inset: 0; pointer-events: none; }
+.wp-upload {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 120px;
+  min-height: 56px;
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  box-shadow: 0 0 0 1.5px var(--wp-sel);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.wp-upload__track { width: 50%; min-width: 80px; height: 4px; border-radius: var(--radius-full); background: var(--color-border); overflow: hidden; }
+.wp-upload__bar { display: block; height: 100%; background: var(--color-primary); transition: width 160ms linear; }
+@media (prefers-reduced-motion: reduce) { .wp-upload__bar { transition: none; } }
 .wp-selbox, .wp-hover { position: absolute; transform-origin: 50% 50%; }
 .wp-hover { box-shadow: 0 0 0 1.5px var(--wp-sel); opacity: 0.55; }
 .wp-selbox { box-shadow: 0 0 0 1.5px var(--wp-sel); }

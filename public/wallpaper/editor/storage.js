@@ -78,21 +78,41 @@
     });
   }
 
-  /** Upload one image file. Resolves to {id, url, width, height, name}. */
-  function upload(file) {
+  /** POST the form with XHR, so the upload can report its progress (fetch cannot). */
+  function send(fd, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/wallpaper/assets");
+      xhr.responseType = "json";
+      if (onProgress) {
+        xhr.upload.onprogress = function (e) {
+          if (e.lengthComputable) onProgress(e.loaded / e.total);
+        };
+      }
+      xhr.onload = function () {
+        var j = xhr.response || {};
+        if (xhr.status < 200 || xhr.status >= 300) reject(new Error(j.error || "Opplasting feilet"));
+        else resolve(j);
+      };
+      xhr.onerror = function () { reject(new Error("Opplasting feilet – sjekk nettverket")); };
+      xhr.send(fd);
+    });
+  }
+
+  /**
+   * Upload one image file. Resolves to {id, url, width, height, name}.
+   * @param {File} file
+   * @param {Object} [opts]
+   * @param {Function} [opts.onProgress]  (0..1) while the bytes go up
+   */
+  function upload(file, opts) {
     if (!file || !TYPES.test(file.type)) {
       return Promise.reject(new Error("Kun JPG, PNG, WEBP, AVIF eller GIF kan brukes"));
     }
     if (file.size > MAX_BYTES) return Promise.reject(new Error("Bildet er for stort (maks 25 MB)"));
     var fd = new FormData();
     fd.append("file", file, file.name || "bilde");
-    return fetch("/api/wallpaper/assets", { method: "POST", body: fd })
-      .then(function (res) {
-        return res.json().then(function (j) {
-          if (!res.ok) throw new Error(j.error || "Opplasting feilet");
-          return j;
-        });
-      })
+    return send(fd, opts && opts.onProgress)
       .then(function (j) {
         // The browser's own reading of the size is what the canvas will show
         // (EXIF orientation included), so it wins over the server's.
@@ -111,24 +131,29 @@
       });
   }
 
-  /** An image element for `asset`, fitted into the artboard around `center`. */
-  function imageElement(asset, center) {
+  /** Where an image of `nw`×`nh` lands on the artboard around `c`. */
+  function placement(nw, nh, c) {
     var spec = store.boardSpec();
-    var nw = asset.width || 800;
-    var nh = asset.height || 600;
     var scale = Math.min(1, (spec.width * 0.45) / nw, (spec.height * 0.8) / nh);
     var w = Math.max(8, Math.round(nw * scale));
     var hgt = Math.max(8, Math.round(nh * scale));
-    var c = center || WPE.canvas.viewCenter();
+    return { x: Math.round(c.x - w / 2), y: Math.round(c.y - hgt / 2), w: w, h: hgt };
+  }
+
+  /** An image element for `asset`, fitted into the artboard around `center`. */
+  function imageElement(asset, center) {
+    var nw = asset.width || 800;
+    var nh = asset.height || 600;
+    var box = placement(nw, nh, center || WPE.canvas.viewCenter());
     return Doc.createElement("image", {
       asset: asset.id,
       natW: nw,
       natH: nh,
       opaque: !!asset.opaque || /\.jpg$/.test(asset.id),
-      x: Math.round(c.x - w / 2),
-      y: Math.round(c.y - hgt / 2),
-      w: w,
-      h: hgt,
+      x: box.x,
+      y: box.y,
+      w: box.w,
+      h: box.h,
       name: asset.name ? asset.name.replace(/\.[a-z0-9]+$/i, "") : "",
     });
   }
@@ -138,11 +163,43 @@
     return store.add(imageElement(asset, center));
   }
 
+  /**
+   * Upload `file` with a progress box drawn on the canvas over `box` (active
+   * artboard px). The box goes away when the upload ends, either way.
+   */
+  var uploadSeq = 0;
+  function uploadOnto(file, box) {
+    var key = "up" + ++uploadSeq;
+    var area = Object.assign({ board: store.state.view.board, progress: 0 }, box);
+    WPE.canvas.setUpload(key, area);
+    return upload(file, {
+      onProgress: function (p) {
+        WPE.canvas.setUpload(key, Object.assign({}, area, { progress: p }));
+      },
+    }).then(
+      function (a) {
+        WPE.canvas.setUpload(key, null);
+        return a;
+      },
+      function (err) {
+        WPE.canvas.setUpload(key, null);
+        throw err;
+      }
+    );
+  }
+
   function placeFile(file, center) {
-    WPE.toast("Laster opp " + (file.name || "bilde") + " …");
-    return upload(file)
+    var c = center || WPE.canvas.viewCenter();
+    // Read the size here first, so the progress box sits exactly where the
+    // image will appear.
+    var local = URL.createObjectURL(file);
+    return naturalSize(local)
+      .then(function (n) {
+        URL.revokeObjectURL(local);
+        return uploadOnto(file, placement(n.width || 800, n.height || 600, c));
+      })
       .then(function (a) {
-        placeAsset(a, center);
+        placeAsset(a, c);
       })
       .catch(function (err) {
         WPE.toast(err.message || "Opplasting feilet", "err");
@@ -171,7 +228,7 @@
    */
   function importDesign(file) {
     var spec = store.boardSpec();
-    return upload(file).then(function (a) {
+    return uploadOnto(file, { x: 0, y: 0, w: spec.width, h: spec.height }).then(function (a) {
       store.checkpoint();
       var el = Doc.createElement("image", {
         asset: a.id, natW: a.width, natH: a.height, opaque: !!a.opaque,
@@ -316,6 +373,7 @@
 
   WPE.assets = {
     upload: upload,
+    uploadOnto: uploadOnto,
     placeFile: placeFile,
     placeAsset: placeAsset,
     fromUrl: fromUrl,

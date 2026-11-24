@@ -68,6 +68,7 @@
     badges: Object.assign({}, DEFAULT_BADGES),
     keys: ["readpeak", "desktop", "mobile", "newsgrid"],
     fallbackImage: "", // data URL
+    fallbackName: "", // the file it came from, for the media card
     ui: Object.assign({}, DEFAULT_UI),
     lastResult: null,
   };
@@ -98,7 +99,10 @@
   function save() {
     try {
       var copy = Object.assign({}, state, { lastResult: null });
-      if (copy.fallbackImage && copy.fallbackImage.length > MAX_STORED_FALLBACK) copy.fallbackImage = "";
+      if (copy.fallbackImage && copy.fallbackImage.length > MAX_STORED_FALLBACK) {
+        copy.fallbackImage = "";
+        copy.fallbackName = "";
+      }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(copy));
       markSaved();
     } catch (e) {
@@ -392,6 +396,7 @@
         state.sourceMode = state.sheetUrl ? "sheet" : state.sourceMode;
         state.warnings = [];
         state.fallbackImage = "";
+        state.fallbackName = p.fallbackImage ? String(p.fallbackImage).split("/").pop() : "";
         state.lastResult = null;
         state.ui = Object.assign({}, state.ui, { tab: "kamper" });
         var done = function () {

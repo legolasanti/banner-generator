@@ -104,6 +104,7 @@
     var keep = state.doc.slots[i];
     uploadSeq[i]++;
     state.busySlots[i] = null;
+    stage.setBusy(i, null);
     setSlot(i, Object.assign(Ad.emptySlot(), { headline: keep.headline, link: keep.link }));
   }
 
@@ -279,13 +280,13 @@
         )
       );
     };
-    if (isHtml) row(r.htmlFile, r.htmlBytes, r.htmlNote, !!r.htmlNote);
+    if (isHtml) row(r.htmlFile, r.htmlBytes, r.htmlNote, !!(r.htmlLimitBytes && r.htmlBytes > r.htmlLimitBytes));
     row(r.file, r.bytes, r.note, r.limitBytes && r.bytes > r.limitBytes);
     box.appendChild(h("div.result__top", null, h("span.result__text", null, "Ferdig!"), primary));
     box.appendChild(files);
     if (isHtml) {
       box.appendChild(
-        h("div.result__alt", null, h("span.result__alt-label", null, "reservebilde til CM360:"), h("a.result__alt-link", { href: downloadUrl(res.id, ""), download: "" }, "Last ned bilde"))
+        h("div.result__alt", null, h("span.result__alt-label", null, "reservebilde:"), h("a.result__alt-link", { href: downloadUrl(res.id, ""), download: "" }, "Last ned bilde"))
       );
     }
     (res.warnings || []).forEach(function (w) {
@@ -340,6 +341,7 @@
         state.filename = p.filename || "";
         state.outputType = p.outputType === "image" ? "image" : "html";
         state.format = ["png", "jpeg", "auto"].indexOf(p.format) !== -1 ? p.format : "png";
+        fit = null;
         panel.result.hidden = true;
         commit();
         util.toast("Artikkelpuffen er åpnet – endre og lag den på nytt.");

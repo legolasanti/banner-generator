@@ -41,6 +41,22 @@ bildeområdet i hvert format. Videoen kodes slik at hver pakke holder seg under
 kortere video blir skarpere. I en **Bilde**-nedlasting er stillbildet bildet.
 Krever ffmpeg, se Krav.
 
+**Jobb rett i forhåndsvisningen.** Bannerbyggeren (Norsk Tipping,
+Nyhetsgrid, Houseads) fungerer som Storformat: beskjær bildet rett i en
+forhåndsvisning – dra det, flytt det med piltastene (Shift for større steg),
+zoom med + / − eller knip på styreflaten, dobbeltklikk for å nullstille – og
+slipp en ny fil rett på bildet. Ett utsnitt gjelder alle formatene, så den
+samme delen av bildet vises i hvert av dem. Holder du over et bilde, ser du
+format og størrelse; en opplasting viser fremdriften på bildene. Selve bildet
+ligger i et kort (miniatyr, størrelse, **Bytt fil** / **Fjern**, Zoom /
+Vannrett / Loddrett, og stillbildet for en video). En glidebryter som ikke
+ville gjort noe, er grå og sier hvorfor, og **Lav oppløsning** varsler når et
+format forstørrer bildet. Under overskriften står det om den passer (grønn),
+er krympet (gul) eller kuttes (rød); under forhåndsvisningen viser en tabell
+størrelse, bildeområde og skrift for hvert format. Bytter du bilde, beholdes
+teksten. Banneret du jobber med, overlever en ny innlasting, og alle bannere i
+Historikk kan åpnes igjen med **Åpne i editoren**.
+
 ### Norsk Tipping Storformat (980×400 og 980×600)
 
 Bryteren øverst i Norsk Tipping-skjemaet åpner **Storformat**, de to store
@@ -664,6 +680,30 @@ La Terminal-vinduet stå åpent mens du jobber. Lukker du det, stopper appen.
 
 ### Hva du får i denne versjonen
 
+- **Storformat-måten å jobbe på, overalt:**
+  - **Bannerbyggeren** (Norsk Tipping, Nyhetsgrid, Houseads): beskjær bildet
+    rett i forhåndsvisningen (dra, piltaster, + / −, knip, dobbeltklikk for å
+    nullstille, slipp en fil på bildet), et bildekort med Bytt fil / Fjern og
+    Zoom / Vannrett / Loddrett, varsel om **Lav oppløsning**, en levende linje
+    under overskriften (passer / krympet / kuttes), en måltabell under
+    forhåndsvisningen og pakkekort med en tegning av formatene. Bytter du
+    bilde, beholdes teksten. Banneret overlever en ny innlasting, og bannere i
+    Historikk kan nå åpnes igjen med **Åpne i editoren** (bare bannere laget fra
+    og med denne versjonen).
+  - **Bulk-radeditoren:** samme beskjæring i hver forhåndsvisning, et bildekort
+    i stedet for fokuspunkt-boksen, og passer-linje og mål under hvert format.
+  - **Artikkelpuff:** videopakker holdes nå under 1 MB-grensen i Google Ad
+    Manager (de kunne bli 9,5 MB før), som Storformat.
+  - **NT Live:** reservebildet får et bildekort med varsel om lav oppløsning;
+    holder du over en forhåndsvisning, vises bildeområdet, og en måltabell
+    ligger under forhåndsvisningen.
+  - **Wallpaper:** opplastingen viser fremdrift på lerretet, og et valgt bilde
+    som forstørres, får **Lav oppløsning**.
+  - **Oversikt** viser **Fortsett der du slapp** for uferdige bannere,
+    Storformat og Artikkelpuff; **Historikk** kan filtreres per verktøy;
+    **Innstillinger** viser «Annonse»-teksten og 18+-merket live på et ekte
+    banner. HTML5-tekstene sier nå Google Ad Manager i stedet for Campaign
+    Manager 360.
 - **Norsk Tipping Storformat 980×400 og 980×600:** en ny modus i Norsk
   Tipping-fanen, med én eller to saker, bilde eller video, vinnersjanse
   etter spilltype, valgfri ingress og mange valg for oppsettet. Se

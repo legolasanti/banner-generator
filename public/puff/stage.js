@@ -3,7 +3,9 @@
    scaled to the panel, with a hit layer on top of the three photo areas.
 
    On a story's area you can drag to move the crop, double-click to reset it,
-   click an empty one to pick a file, and drop files straight onto it. The ad
+   use the arrow keys (Shift: further) and + / − to zoom, pinch on a trackpad,
+   click an empty one (or press Enter on it) to pick a file, and drop files
+   straight onto it. The ad
    itself never takes pointer events, so what you see is exactly the creative.
 
    Re-rendering the ad would restart every video, so a change that keeps the
@@ -37,8 +39,8 @@
    * @param {Function} cb.onFiles      (files, index|null)
    * @param {Function} cb.onPick       (index)
    * @param {Function} cb.onFit        (results)
- * @param {Function} cb.onPickLogo   ()
- * @param {Function} cb.onLogoFile   (file)
+   * @param {Function} cb.onPickLogo   ()
+   * @param {Function} cb.onLogoFile   (file)
    */
   function create(host, cb) {
     var frame = h("div.pu-stage__frame");
@@ -73,6 +75,7 @@
       node.style.width = px(spec.box.w);
       node.style.height = px(spec.box.h);
       node._bar = progress;
+      node._label = i + 1 + " · " + spec.name + " · " + spec.box.w + "×" + spec.box.h;
       bindHit(node, i);
       hits.appendChild(node);
       hitNodes.push(node);
@@ -113,7 +116,13 @@
       });
       // Arrow keys nudge the photo (Shift: further); + and − zoom.
       node.addEventListener("keydown", function (e) {
-        if (!hasMedia(i)) return;
+        if (!hasMedia(i)) {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            cb.onPick(i);
+          }
+          return;
+        }
         var slot = doc.slots[i];
         var step = e.shiftKey ? NUDGE_BIG : NUDGE;
         // Same direction as dragging: the photo moves the way the arrow points.
@@ -285,6 +294,7 @@
       }
       hitNodes.forEach(function (node, i) {
         node.classList.toggle("is-empty", !hasMedia(i));
+        node.setAttribute("aria-label", node._label + (hasMedia(i) ? " – piltaster flytter, + og − zoomer" : " – trykk Enter for å velge fil"));
       });
       logoHit.classList.toggle("is-empty", !doc.logo.src);
       resize();

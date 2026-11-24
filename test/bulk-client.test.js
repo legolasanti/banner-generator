@@ -201,3 +201,25 @@ test("the error report lists what to fix, by sheet row, in words", () => {
   const csv = ui.toCsv([["=SUM(A1)", "a;b"]]);
   assert.equal(csv, "﻿'=SUM(A1);\"a;b\"\r\n");
 });
+
+test("dragging a photo in the editor moves the shared focus point so the photo follows the pointer", () => {
+  const crop = window.BULK.crop;
+  // 2000×1000 photo in a 580×355 area: cover by height (0.355), 710 wide, 130 px to spare across.
+  const room = crop.room(2000, 1000, 580, 355, 0);
+  assert.equal(Math.round(room.x), 130);
+  assert.equal(room.y, 0);
+  // Zoom 10 % makes the cover photo 10 % larger: room on both axes.
+  const zoomed = crop.room(2000, 1000, 580, 355, 10);
+  assert.equal(Math.round(zoomed.x), 201);
+  assert.equal(Math.round(zoomed.y), 36);
+  // 13 px to the right is 10 % of the overflow, and the focus goes left.
+  assert.equal(crop.dragToFocus(13, 130), -10);
+  assert.equal(crop.dragToFocus(-65, 130), 50);
+  // No overflow on an axis: a fixed rate, so the other formats still move.
+  assert.equal(crop.dragToFocus(40, 0), -10);
+  assert.equal(crop.clampPct(104.26), 100);
+  assert.equal(crop.clampPct(33.333), 33.3);
+  assert.equal(crop.clampZoom(45), 30);
+  assert.equal(crop.clampZoom("x"), 0);
+  assert.deepEqual(crop.room(0, 0, 580, 355, 0), { x: 0, y: 0, scale: 0 });
+});

@@ -1112,6 +1112,59 @@ app.post(
 );
 
 // ---- Generate -------------------------------------------------------------
+// The banner builder's own document is small JSON (text, choices, crop); a
+// larger one is not ours.
+const BANNER_PROJECT_MAX_CHARS = 32 * 1024;
+
+/**
+ * Write history/<id>/project.json for a banner, from the document the
+ * builder sent. Best effort: a banner without it is still a banner, it just
+ * cannot be reopened.
+ *
+ * @param {string} raw            JSON from the form field `project`
+ * @param {Buffer} photo          the photo (or a video's still) that was rendered
+ * @param {string} photoName
+ * @param {string} folderAbs      history/<id>/
+ * @returns {Promise<string|null>} "project.json", or null when none was written
+ */
+async function saveBannerProject(raw, photo, photoName, folderAbs) {
+  if (typeof raw !== "string" || !raw || raw.length > BANNER_PROJECT_MAX_CHARS) return null;
+  let doc;
+  try {
+    doc = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return null;
+  try {
+    // The photo is kept either way: for a video it is the still, the fallback
+    // when the master has been cleaned away (VIDEO_KEEP_DAYS).
+    const saved = await puff.store.save(photo, "media");
+    const image = { kind: "image", url: saved.url, name: String(photoName || "bilde").slice(0, 200), size: photo.length };
+    const v = doc.media && doc.media.kind === "video" && doc.media.video ? doc.media : null;
+    const media =
+      v && videoTools.isValidId(v.video.id)
+        ? {
+            kind: "video",
+            video: { ...v.video, url: "/video-assets/" + v.video.id + ".mp4" },
+            time: Number(v.time) || 0,
+            name: String(v.name || "").slice(0, 200),
+            size: Number(v.size) || 0,
+            still: image.url,
+          }
+        : image;
+    await fsp.writeFile(
+      path.join(folderAbs, "project.json"),
+      JSON.stringify({ v: 1, doc: { ...doc, media } }),
+      "utf8"
+    );
+    return "project.json";
+  } catch (err) {
+    console.error("[generate:project] " + (err && err.message));
+    return null;
+  }
+}
+
 app.post("/api/generate", withMulter(uploadImage), async (req, res) => {
   try {
     if (!req.file) {
@@ -1344,6 +1397,11 @@ app.post("/api/generate", withMulter(uploadImage), async (req, res) => {
       });
     }
 
+    // The builder's document, so Historikk can open this banner again
+    // (project.json, same as the Storformat and the Artikkelpuff). The photo
+    // goes into the puff media store, content-addressed, and the document
+    // points at it; a video stays the master it already is.
+    const project = await saveBannerProject(b.project, req.file.buffer, req.file.originalname, folderAbs);
     // The thumbnail is just "the first format this product renders" — there is
     // no `desktop` to lean on once a product can be ReadPeak or Houseads.
     const thumbKey = productSpecs[0].key;
@@ -1366,6 +1424,7 @@ app.post("/api/generate", withMulter(uploadImage), async (req, res) => {
       files,
       htmlFiles,
       report,
+      project,
     };
 
     // Atomic, serialized history update (no lost-update race with other requests).
@@ -1885,6 +1944,8 @@ const puff = createPuff({
   publicDir: PUBLIC_DIR,
   templatesDir: TEMPLATES_DIR,
   imageTools,
+  videoTools,
+  videoMaxBytes: VIDEO_PACKAGE_MAX_BYTES,
   html5,
   getBrowser,
   enqueue,

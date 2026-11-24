@@ -1004,3 +1004,120 @@ input[type="range"].lv-range::-moz-range-track { background: linear-gradient(90d
   .lv-main { grid-row: 2; min-height: 520px; }
   .lv-editor { grid-template-columns: 1fr; overflow: auto; }
 }
+
+/* ============================ Fallback media card =========================== */
+/* The Storformat treatment: thumbnail, file info, Bytt fil / Fjern, a read
+   progress bar over it, and a low-resolution warning under it. */
+.lv-media { position: relative; border-radius: var(--radius-md); }
+.lv-media .lv-drop[hidden],
+.lv-media__card[hidden],
+.lv-media__busy[hidden] { display: none; }
+.lv-media__card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  transition: border-color var(--duration) var(--ease), background-color var(--duration) var(--ease), box-shadow var(--duration) var(--ease);
+}
+.lv-media.is-over .lv-media__card { border-color: var(--color-primary); background: var(--color-primary-soft); box-shadow: 0 0 0 3px var(--color-focus-ring); }
+.lv-media.is-over .lv-drop { border-color: var(--color-primary); background: var(--color-primary-soft); }
+.lv-media__thumb {
+  flex: none;
+  width: 96px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  cursor: pointer;
+  background: repeating-linear-gradient(-45deg, var(--color-surface-muted) 0 8px, var(--color-surface-sunken) 8px 16px);
+}
+.lv-media__thumb:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.lv-media__img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.lv-media__body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1-5); }
+.lv-media__file { font-size: var(--text-xs); color: var(--color-text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-media__busy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-surface) 86%, transparent);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  color: var(--color-primary-strong);
+  font-variant-numeric: tabular-nums;
+}
+.lv-media__track { width: 50%; height: 4px; border-radius: var(--radius-full); background: var(--color-border); overflow: hidden; }
+.lv-media__bar { display: block; height: 100%; width: 4%; background: var(--color-primary); transition: width 160ms linear; }
+.lv-media__warn { margin: 0; font-size: var(--text-xs); line-height: var(--leading-snug); color: var(--color-warning-text); }
+.lv-media__warn[hidden] { display: none; }
+
+/* ========================= Photo area on the artboards ======================= */
+/* Hovering a format outlines its photo area and names its size. */
+.lv-art__mbox {
+  position: absolute;
+  pointer-events: none;
+  outline: 2px solid var(--color-primary-bright);
+  outline-offset: -2px;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease);
+}
+.lv-art__mbox[hidden] { display: none; }
+.lv-art__frame:hover .lv-art__mbox { opacity: 1; }
+.lv-art__mtag {
+  position: absolute;
+  left: var(--space-2);
+  top: var(--space-2);
+  padding: var(--space-0-5) var(--space-2);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-text) 78%, transparent);
+  color: var(--color-text-inverse);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================ Measurements strip ============================ */
+.lv-spec {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+  font-size: var(--text-xs);
+}
+.lv-spec[hidden] { display: none; }
+.lv-spec__row { display: flex; align-items: baseline; gap: var(--space-1-5); white-space: nowrap; }
+.lv-spec dt { font-weight: var(--weight-bold); color: var(--color-text-secondary); }
+.lv-spec__dim { margin-left: var(--space-1); font-family: var(--font-mono); font-size: var(--text-2xs); font-weight: var(--weight-regular); color: var(--color-text-tertiary); }
+.lv-spec dd { margin: 0; font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--color-text-secondary); }
+.lv-spec__font { color: var(--color-text-tertiary); }
+.lv-spec dd::before,
+.lv-spec__font::before { content: "· "; color: var(--color-text-tertiary); }
+.lv-spec__font::before { content: " · "; }
+/* Narrow: one line per format, stacked. Wide: one column per format, side by side. */
+.lv-spec { flex-direction: column; align-items: center; }
+@media (min-width: 900px) {
+  .lv-spec { flex-direction: row; align-items: flex-start; flex-wrap: nowrap; gap: var(--space-8); }
+  .lv-spec__row { flex-direction: column; align-items: center; gap: var(--space-0-5); }
+  .lv-spec dd::before { content: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lv-media__card,
+  .lv-media__bar,
+  .lv-art__mbox { transition: none; }
+}

@@ -41,6 +41,22 @@ Manager's limit for an HTML5 bundle (zipped and unzipped), so a shorter video
 looks sharper. In a **Bilde** download the still is the photo. Needs ffmpeg,
 see Requirements.
 
+**Working on the previews.** The banner builder (Norsk Tipping, Nyhetsgrid,
+Houseads) works like the Storformat: crop the photo right on any preview —
+drag it, nudge it with the arrow keys (Shift for bigger steps), zoom with
++ / − or a trackpad pinch, double-click to reset — and drop a new file
+straight onto a photo. One crop serves every format, so the same part of the
+photo stays in view in each. Hovering a photo shows its format and size; an
+upload shows its progress on the photos. The photo itself sits in a card
+(thumbnail, size, **Bytt fil** / **Fjern**, Zoom / Vannrett / Loddrett, and
+the still for a video). A slider that would do nothing is greyed out and says
+why, and **Lav oppløsning** warns when a format blows the photo up. Under the
+headline a line says whether it fits (green), was shrunk (amber) or is cut
+(red); under the previews a table lists each format's size, photo area and
+headline face/size. Changing the photo keeps the text. The banner being made
+survives a reload, and every banner in Historikk opens again with
+**Åpne i editoren**.
+
 ### Norsk Tipping Storformat (980×400 and 980×600)
 
 The switch at the top of the Norsk Tipping form opens **Storformat**, the two
@@ -683,6 +699,30 @@ Leave the Terminal window open while you work. Closing it stops the app.
 
 ### What you get in this version
 
+- **The Storformat way of working, everywhere:**
+  - **Banner builder** (Norsk Tipping, Nyhetsgrid, Houseads): crop the photo
+    right on the previews (drag, arrow keys, + / −, pinch, double-click to
+    reset, drop a file on a photo), a media card with Bytt fil / Fjern and
+    Zoom / Vannrett / Loddrett, a **Lav oppløsning** warning, a live
+    fits / shrunk / cut line under the headline, a measurements table under
+    the previews and package cards with a drawing of their formats. Changing
+    the photo keeps the text. The banner survives a reload, and banners in
+    Historikk now open again with **Åpne i editoren** (only banners made from
+    this version on).
+  - **Bulk row editor:** the same cropping on every format preview, a media
+    card instead of the focus-point box, a fit line and measurements under
+    each preview.
+  - **Artikkelpuff:** video packages are now held under Google Ad Manager's
+    1 MB (they could reach 9.5 MB before), like the Storformat.
+  - **NT Live:** the backup image gets a media card with a low-resolution
+    warning; hovering a preview shows its photo area, and a measurements strip
+    sits under the previews.
+  - **Wallpaper:** upload progress on the canvas, and **Lav oppløsning** on a
+    selected image that is enlarged.
+  - **Oversikt** shows **Fortsett der du slapp** for unfinished banners,
+    Storformat and Artikkelpuff; **Historikk** filters by tool; **Innstillinger**
+    previews the «Annonse» text and 18+ mark live on a real banner. HTML5 texts
+    now name Google Ad Manager instead of Campaign Manager 360.
 - **Norsk Tipping Storformat 980×400 and 980×600:** a second mode in the
   Norsk Tipping tab, with one or two stories, photo or video, game-based
   Vinnersjanse, optional ingress and many layout choices. See

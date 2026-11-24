@@ -147,7 +147,10 @@
       var scaler = h("div.lv-art__scaler", null, root);
       scaler.style.width = spec.width + "px";
       scaler.style.height = spec.height + "px";
-      var frame = h("div.lv-art__frame", null, scaler);
+      // The photo area's outline and size, shown on hover like Storformat's.
+      var mtag = h("span.lv-art__mtag");
+      var mbox = h("span.lv-art__mbox", { "aria-hidden": "true" }, mtag);
+      var frame = h("div.lv-art__frame", null, scaler, mbox);
       var counter = h("span.lv-art__count");
       var opens = h("span.lv-art__opens");
       var art = h(
@@ -163,7 +166,9 @@
         applyLayout();
       });
       (spec.key === "desktop" ? hero : trio).appendChild(art);
-      cards.push({ spec: spec, root: root, scaler: scaler, frame: frame, art: art, opens: opens, counter: counter, ctrl: null });
+      var card = { spec: spec, root: root, scaler: scaler, frame: frame, art: art, opens: opens, counter: counter, mbox: mbox, mtag: mtag, media: null, ctrl: null };
+      frame.addEventListener("mouseenter", function () { placeMediaBox(card); });
+      cards.push(card);
     });
 
     // No matches yet: say so once. The steps and the one «try it» button are
@@ -177,7 +182,8 @@
     strip.appendChild(empty);
 
     var canvas = h("div.lv-canvas", null, board);
-    var pv = h("div.lv-pv", null, bar, strip, canvas);
+    var specList = h("dl.lv-spec", { "aria-label": "Mål i formatene" });
+    var pv = h("div.lv-pv", null, bar, strip, canvas, specList);
     host.appendChild(pv);
 
     // ---- behaviour -------------------------------------------------------------
@@ -355,13 +361,84 @@
         var row = ctrl.currentRow();
         card.opens.textContent = url ? url.replace(/^https?:\/\//, "") : "(ingen lenke)";
         card.opens.title = (row && row.link && state.design.exitMode !== "clicktag" ? "Kampens egen lenke: " : "clickTag: ") + url;
-        if (card === leadCard()) renderStrip(false);
+        if (card === leadCard()) {
+          renderStrip(false);
+          paintSpec();
+        }
       };
     }
 
     function leadCard() {
       for (var i = 0; i < cards.length; i++) if (cards[i].ctrl && !cards[i].art.hidden) return cards[i];
       return null;
+    }
+
+    // ---- photo areas and measurements ---------------------------------------------
+    /** The photo area of the slide on screen (or the first one), unscaled. */
+    function mediaOf(c) {
+      var sel = ".bn__media:not(.bn__live-badges)";
+      var node = c.root.querySelector(".bn__live-slide.is-active " + sel) || c.root.querySelector(sel);
+      return node && node.offsetWidth ? node : null;
+    }
+
+    /** Remember each visible format's photo area; hidden ones keep the last measure. */
+    function measureCard(c) {
+      if (c.art.hidden) return c.media;
+      var node = mediaOf(c);
+      c.media = node ? { w: node.offsetWidth, h: node.offsetHeight, node: node } : null;
+      return c.media;
+    }
+
+    function placeMediaBox(c) {
+      var m = measureCard(c);
+      c.mbox.hidden = !m;
+      if (!m) return;
+      var f = c.frame.getBoundingClientRect();
+      var r = m.node.getBoundingClientRect();
+      c.mbox.style.left = Math.round(r.left - f.left) + "px";
+      c.mbox.style.top = Math.round(r.top - f.top) + "px";
+      c.mbox.style.width = Math.round(r.width) + "px";
+      c.mbox.style.height = Math.round(r.height) + "px";
+      c.mtag.textContent = "Bilde · " + m.w + "×" + m.h;
+    }
+
+    /** «Arimo Bold 33 px» for the headline on screen in a format. */
+    function fontOf(c) {
+      var head = c.root.querySelector(".bn__live-slide.is-active .bn__headline") || c.root.querySelector(".bn__headline");
+      if (!head || !head.offsetWidth) return "";
+      var cs = getComputedStyle(head);
+      var family = cs.fontFamily.split(",")[0].replace(/["']/g, "").trim();
+      return family + (Number(cs.fontWeight) >= 600 ? " Bold " : " ") + Math.round(parseFloat(cs.fontSize)) + " px";
+    }
+
+    function paintSpec() {
+      specList.innerHTML = "";
+      cards.forEach(function (c) {
+        if (c.art.hidden || !c.ctrl) return;
+        var m = measureCard(c);
+        var font = fontOf(c);
+        specList.appendChild(
+          h(
+            "div.lv-spec__row",
+            null,
+            h("dt", null, c.spec.name, h("span.lv-spec__dim", null, c.spec.width + "×" + c.spec.height)),
+            h("dd", null, m ? "bilde " + m.w + "×" + m.h : "uten bilde", font ? h("span.lv-spec__font", null, font) : null)
+          )
+        );
+      });
+      specList.hidden = !specList.firstChild;
+    }
+
+    /** The biggest photo area over all formats — where a photo is most enlarged. */
+    function largestMedia() {
+      var best = null;
+      cards.forEach(function (c) {
+        var m = measureCard(c);
+        var w = m ? m.w : c.spec.media ? c.spec.media.width : 0;
+        var hh = m ? m.h : c.spec.media ? c.spec.media.height : 0;
+        if (w && hh && (!best || w * hh > best.w * best.h)) best = { name: c.spec.name, w: w, h: hh };
+      });
+      return best;
     }
 
     // ---- layout & scale ------------------------------------------------------------
@@ -374,7 +451,10 @@
       hero.hidden = focus && state.ui.focusKey !== "desktop";
       fit();
       // Artboards that were hidden could not measure their text: fit again.
-      requestAnimationFrame(function () { cards.forEach(function (c) { if (c.ctrl && !c.art.hidden) c.ctrl.refit(); }); });
+      requestAnimationFrame(function () {
+        cards.forEach(function (c) { if (c.ctrl && !c.art.hidden) c.ctrl.refit(); });
+        paintSpec();
+      });
       stripKey = "";
       renderStrip(true);
     }
@@ -450,6 +530,7 @@
       requestAnimationFrame(function () {
         fit();
         cards.forEach(function (c) { if (c.ctrl) c.ctrl.refit(); });
+        paintSpec();
       });
       stripKey = "";
       renderStrip(true);
@@ -482,6 +563,7 @@
       showFallback: function () {
         applyPreset("empty");
       },
+      largestMedia: largestMedia,
       destroy: function () {
         cards.forEach(function (c) { if (c.ctrl) c.ctrl.destroy(); });
         window.removeEventListener("resize", fit);

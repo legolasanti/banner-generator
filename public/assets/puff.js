@@ -291,7 +291,8 @@
       baked.setAttribute("src", resolve("image", slot, index));
       return baked;
     }
-    var place = placement(slot.w, slot.h, box.w, box.h, slot.crop);
+    // A packaged video (and its poster) is cut to the box on the server too.
+    var place = mode === "package" ? { left: 0, top: 0, width: box.w, height: box.h } : placement(slot.w, slot.h, box.w, box.h, slot.crop);
     var node;
     if (slot.kind === "video" && mode !== "still") {
       node = el("video", "pf__img");

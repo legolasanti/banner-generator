@@ -2,8 +2,8 @@
 
 /* Artikkelpuff 980×600: the measured layout, the crop maths shared by the
    preview and the server, which story each uploaded file lands in, the
-   upload store, the export's input checks and the Campaign Manager 360
-   package with its three exits. No browser — the Puppeteer render is
+   upload store, the export's input checks and the HTML5 package with its
+   three exits, kept under Google Ad Manager's 1 MB. No browser — the Puppeteer render is
    covered by the smoke test. */
 
 const test = require("node:test");
@@ -282,7 +282,7 @@ test("package photo size: 2× the box, never upscaled", () => {
   assert.deepEqual(packageSize({ width: 200, height: 133 }, { w: 276, h: 183 }), { width: 276, height: 183 });
 });
 
-test("Campaign Manager 360 package", async (t) => {
+test("HTML5 package", async (t) => {
   const css = fs.readFileSync(path.join(ASSETS, "puff.css"), "utf8");
   const fonts = pkg.FONT_FILES.map((name) => ({ name, buffer: fs.readFileSync(path.join(ASSETS, "fonts", name)) }));
   const markup =
@@ -312,7 +312,7 @@ test("Campaign Manager 360 package", async (t) => {
   });
 
   await t.test("the ZIP holds everything it references, videos at the root", async () => {
-    const zip = unzip(await pkg.buildZip(params));
+    const zip = unzip((await pkg.buildZip(params)).zip);
     const names = Object.keys(zip).sort();
     assert.deepEqual(names, ["fonts/noto-sans-latin-700-normal.woff2", "fonts/noto-serif-latin-700-normal.woff2", "image-2.jpg", "image-3.jpg", "index.html", "logo.png", "poster-1.jpg", "video-1.mp4"]);
     const html = zip["index.html"].toString("utf8");
@@ -322,9 +322,82 @@ test("Campaign Manager 360 package", async (t) => {
   });
 
   await t.test("a face whose file is not shipped is not declared", async () => {
-    const zip = unzip(await pkg.buildZip({ ...params, fonts: fonts.slice(1) }));
+    const zip = unzip((await pkg.buildZip({ ...params, fonts: fonts.slice(1) })).zip);
     const html = zip["index.html"].toString("utf8");
     assert.doesNotMatch(html, /noto-sans-latin-700/);
     assert.match(html, /noto-serif-latin-700/);
+  });
+});
+
+test("the HTML5 package stays under Google Ad Manager's 1 MB", { skip: !sharp, timeout: 60000 }, async (t) => {
+  const { PACKAGE_MAX_BYTES } = require("../lib/video");
+  const calls = [];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "puff-budget-"));
+  const puff = createPuff({
+    historyDir: path.join(dir, "history"),
+    uploadsDir: dir,
+    publicDir: path.join(__dirname, "../public"),
+    templatesDir: path.join(__dirname, "../templates"),
+    imageTools,
+    html5,
+    // A stand-in encoder that uses exactly the room it is given.
+    videoTools: {
+      encodeFile: async (file, rect, box, limits) => {
+        calls.push({ rect, box, maxBytes: limits.maxBytes });
+        return Buffer.alloc(limits.maxBytes, 1);
+      },
+    },
+    getBrowser: async () => {
+      throw new Error("no browser in unit tests");
+    },
+    enqueue: (task) => task(),
+    loadSettings: async () => ({ export: { format: "png", jpegQuality: 92 } }),
+    budgetFor: () => 0,
+    normalizeClickUrl: (raw) => ({ ok: true, url: String(raw) }),
+    sanitizeFilename: (s) => s,
+    fileStamp: () => "",
+    saveEntry: async () => {},
+  });
+  // Noise does not compress, so the photos really have to step down.
+  const noisy = await sharp(Buffer.from(Array.from({ length: 1800 * 1200 * 3 }, () => Math.floor(Math.random() * 256))), {
+    raw: { width: 1800, height: 1200, channels: 3 },
+  })
+    .jpeg({ quality: 95 })
+    .toBuffer();
+  const img = (await puff.store.save(noisy, "media")).url;
+  const vid = (await puff.store.save(Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypisom"), Buffer.alloc(16, 5)]), "media")).url;
+  const photo = (headline, link) => ({ kind: "image", src: img, w: 1800, h: 1200, headline, link });
+  const markup = '<div id="banner-root"><a class="pf__head" data-exit="1"></a></div>';
+
+  async function build(slots) {
+    const { doc, ids, links } = await puff.checkDoc({ slots });
+    const built = await puff.buildPackage({ doc, ids, links, markup, title: "T" });
+    return { built, files: unzip(built.zip) };
+  }
+
+  await t.test("three heavy photos are stepped down until the package fits", async () => {
+    const { built, files } = await build([photo("Én", "https://a.no/1"), photo("To", ""), photo("Tre", "")]);
+    assert.equal(built.ceiling, PACKAGE_MAX_BYTES, "the ceiling is lib/video.js's PACKAGE_MAX_BYTES by default");
+    assert.equal(built.hasVideo, false);
+    assert.ok(built.zip.length <= PACKAGE_MAX_BYTES, "zipped " + built.zip.length);
+    assert.ok(built.extracted <= PACKAGE_MAX_BYTES, "unzipped " + built.extracted);
+    assert.ok(files["image-1.jpg"] && files["image-2.jpg"] && files["image-3.jpg"]);
+  });
+
+  await t.test("with video, the stills stay modest and the video gets the rest by photo area", async () => {
+    calls.length = 0;
+    const video = { kind: "video", src: vid, poster: img, w: 1800, h: 1200, duration: 8, headline: "Én", link: "https://a.no/1" };
+    const { built, files } = await build([video, photo("To", ""), { ...video, headline: "Tre" }]);
+    assert.equal(built.hasVideo, true);
+    assert.equal(calls.length, 2, "each video is encoded to fit");
+    assert.deepEqual(calls[0].box, { width: 620, height: 413 }, "cut to the main story's box");
+    assert.deepEqual(calls[1].box, { width: 276, height: 183 });
+    const ratio = calls[0].maxBytes / calls[1].maxBytes;
+    assert.ok(Math.abs(ratio - (620 * 413) / (276 * 183)) < 0.01, "room shared by photo area, got " + ratio);
+    assert.ok(files["video-1.mp4"] && files["video-3.mp4"] && files["poster-1.jpg"] && files["poster-3.jpg"]);
+    assert.ok(built.zip.length <= PACKAGE_MAX_BYTES, "zipped " + built.zip.length);
+    assert.ok(built.extracted <= PACKAGE_MAX_BYTES, "unzipped " + built.extracted);
+    const stills = built.extracted - built.videoBytes;
+    assert.ok(stills <= PACKAGE_MAX_BYTES * 0.3, "stills take at most 30 %, got " + stills);
   });
 });

@@ -392,7 +392,7 @@
       { role: "group", "aria-label": "Nedlastingstype" },
       // Same order as the banner builder: Bilde, then HTML5.
       h("button.seg.choice__opt", { type: "button", dataset: { val: "image" } }, h("span.choice__title", null, "Bilde"), h("span.choice__desc", null, "PNG/JPEG – video vises som stillbilde")),
-      h("button.seg.choice__opt", { type: "button", dataset: { val: "html" } }, h("span.choice__title", null, "HTML5"), h("span.choice__desc", null, "ZIP til Campaign Manager 360 – med video og tre lenker"))
+      h("button.seg.choice__opt", { type: "button", dataset: { val: "html" } }, h("span.choice__title", null, "HTML5"), h("span.choice__desc", null, "ZIP til Google Ad Manager – med video og tre lenker"))
     );
     choice.addEventListener("click", function (e) {
       var b = e.target.closest(".choice__opt");
@@ -414,16 +414,20 @@
     refs.exportFields = function (state) {
       setValue(name, state.filename);
       preview.textContent = (app.fileBase() || "artikkelpuff") + "-" + Ad.LABEL + (state.outputType === "html" ? ".zip" : "." + (state.format === "jpeg" ? "jpg" : "png"));
-      Array.prototype.forEach.call(choice.children, function (b) {
-        b.classList.toggle("is-active", b.dataset.val === state.outputType);
-      });
-      Array.prototype.forEach.call(fmt.children, function (b) {
-        b.classList.toggle("is-active", b.dataset.val === state.format);
+      [[choice, state.outputType], [fmt, state.format]].forEach(function (group) {
+        Array.prototype.forEach.call(group[0].children, function (b) {
+          var on = b.dataset.val === group[1];
+          b.classList.toggle("is-active", on);
+          b.setAttribute("aria-pressed", on ? "true" : "false");
+        });
       });
       var hasVideo = state.doc.slots.some(function (s) { return s.kind === "video"; });
       note.textContent =
         state.outputType === "html"
-          ? "Reservebildet (980×600) lages samtidig og lastes ned fra Historikk." + (hasVideo ? " Videoen spilles uten lyd, i loop." : "")
+          ? "Reservebildet (980×600) lages samtidig og lastes ned fra Historikk." +
+            (hasVideo
+              ? " Med video holdes pakken under 1 MB, grensen i Google Ad Manager – kortere video gir skarpere bilde. Videoen spilles uten lyd, i loop."
+              : " Pakken holdes under 1 MB, grensen i Google Ad Manager.")
           : hasVideo
           ? "Bildeversjonen viser stillbildet du valgte fra videoen."
           : "";

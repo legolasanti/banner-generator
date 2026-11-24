@@ -21,6 +21,7 @@
              .wp-tbhost > .wp-ab     top banner, positioned in Samlet view
            svg.wp-guides  safe area, page overlay, snap lines (never exported)
            .wp-sel        selection boxes and handles
+           .wp-uploads    progress boxes over images being uploaded
 
    Elements are rendered incrementally: a node is rebuilt only when its
    content changes; a move or resize just rewrites its frame.
@@ -54,6 +55,7 @@
   var raf = 0;
   var dirty = { board: false };
   var lastMode = null;
+  var uploads = {}; // key → { board, x, y, w, h, progress } in artboard px
 
   function assetUrl(id) {
     return "/wp-assets/" + encodeURIComponent(id);
@@ -97,6 +99,7 @@
     dom.guides = document.createElementNS(SVG_NS, "svg");
     dom.guides.setAttribute("class", "wp-guides");
     dom.sel = h("div.wp-sel");
+    dom.uploads = h("div.wp-uploads", { "aria-live": "polite" });
     // Names above the artboards and a key to the overlays below them —
     // outside the design, so they never cover it.
     dom.frameTags = h("div.wp-frametags");
@@ -112,6 +115,7 @@
     dom.wrap.appendChild(dom.sel);
     dom.wrap.appendChild(dom.legend);
     dom.wrap.appendChild(dom.empty);
+    dom.wrap.appendChild(dom.uploads);
     dom.world.appendChild(dom.wrap);
     dom.world.appendChild(dom.marquee);
     host.appendChild(dom.world);
@@ -155,6 +159,7 @@
     layout();
     drawGuides();
     drawSelection();
+    drawUploads();
     dirty.board = false;
   }
 
@@ -404,7 +409,8 @@
     drawFrameTags(z, both, spec);
     drawLegend(both, spec);
     var doc = store.state.doc;
-    dom.empty.hidden = !!(doc.artboards.background.elements.length || doc.artboards.topbanner.elements.length);
+    // An image on its way in is not "empty": its progress box takes the centre.
+    dom.empty.hidden = !!(doc.artboards.background.elements.length || doc.artboards.topbanner.elements.length || Object.keys(uploads).length);
 
     var o = origin();
     var aspec = store.boardSpec();
@@ -553,6 +559,37 @@
     dom.sel.appendChild(h("div.wp-livelabel", { style: { left: liveLabel.x + o.x * z + "px", top: liveLabel.y + o.y * z + "px" } }, liveLabel.text));
   }
 
+  /** A progress box over each image on its way up (only on boards in view). */
+  function drawUploads() {
+    WPE.util.clear(dom.uploads);
+    var z = zoom();
+    var shown = visibleBoards();
+    Object.keys(uploads).forEach(function (key) {
+      var u = uploads[key];
+      if (shown.indexOf(u.board) === -1) return;
+      var o = origin(u.board);
+      var pct = Math.round(Math.max(0.04, u.progress) * 100);
+      dom.uploads.appendChild(
+        h(
+          "div.wp-upload",
+          {
+            role: "status",
+            style: { left: (o.x + u.x) * z + "px", top: (o.y + u.y) * z + "px", width: u.w * z + "px", height: u.h * z + "px" },
+          },
+          h("span.wp-upload__label", null, "Laster opp … " + Math.round(u.progress * 100) + " %"),
+          h("span.wp-upload__track", null, h("span.wp-upload__bar", { style: { width: pct + "%" } }))
+        )
+      );
+    });
+  }
+
+  /** Show (info) or remove (null) the progress box for upload `key`. */
+  function setUpload(key, info) {
+    if (info) uploads[key] = info;
+    else delete uploads[key];
+    schedule(false);
+  }
+
   // ---- state from interact.js -------------------------------------------------------
   function setSnapGuides(list) {
     snapGuides = list || [];
@@ -588,6 +625,7 @@
     setSnapGuides: setSnapGuides,
     setHover: setHover,
     setLiveLabel: setLiveLabel,
+    setUpload: setUpload,
     assetUrl: assetUrl,
     MIN_ZOOM: MIN_ZOOM,
     MAX_ZOOM: MAX_ZOOM,
