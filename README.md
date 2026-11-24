@@ -41,6 +41,38 @@ Manager's limit for an HTML5 bundle (zipped and unzipped), so a shorter video
 looks sharper. In a **Bilde** download the still is the photo. Needs ffmpeg,
 see Requirements.
 
+### Norsk Tipping Storformat (980×400 and 980×600)
+
+The switch at the top of the Norsk Tipping form opens **Storformat**, the two
+large placements, in their own workspace:
+
+| Format      | Layout                                                  |
+| ----------- | ------------------------------------------------------- |
+| **980×400** | One story: the photo on one side, the text on the other |
+| **980×600** | Two stories side by side, each photo with its text under |
+
+Both carry ANNONSE top-left and the 18+ | Hjelpelinjen.no lockup (black 18+
+circle, Norsk Tipping mark) top-right, on a white-grey ground. Each story has a
+photo or video, a game type that fills in the Vinnersjanse line on the photo
+(the same presets as the banners, or your own text), a required headline, an
+optional ingress and its own link. Without an ingress the headline gets the
+whole text area; the headline shrinks until everything fits, and on the
+980×600 both stories end at the same size.
+
+What can be changed: the photo left or right, the text top/middle/bottom and
+the photo width (980×400); the order of the stories and the photo height
+(980×600); the crop of each photo (drag, arrow keys, pinch), the background
+(light grey, white, warm grey or any colour), the text size, the ANNONSE
+wording and the look of the Vinnersjanse line (strip, dark or light text). The
+creative code (F/P/G/T/R) ends the filenames like on the banners.
+
+Downloads: a PNG/JPEG, or an HTML5 ZIP for Google Ad Manager with the backup
+image. A package with photos only is held to the format's KB limit (200 KB by
+default); with video it is held under Ad Manager's 1 MB. Finished ads land in
+Historikk and can be opened again. The geometry is measured from the Canva
+originals; the Canva typeface is not available to the tool, so the text is
+Arimo, like every other Norsk Tipping ad.
+
 ### NT Live (dynamic HTML5 for Norsk Tipping)
 
 The same four Norsk Tipping sizes, but the creative decides its own content when
@@ -649,6 +681,10 @@ Leave the Terminal window open while you work. Closing it stops the app.
 
 ### What you get in this version
 
+- **Norsk Tipping Storformat 980×400 and 980×600:** a second mode in the
+  Norsk Tipping tab, with one or two stories, photo or video, game-based
+  Vinnersjanse, optional ingress and many layout choices. See
+  [Norsk Tipping Storformat](#norsk-tipping-storformat-980400-and-980600).
 - **Video in the banner builder** (Norsk Tipping, Nyhetsgrid, Houseads): drop
   an MP4/MOV/WEBM instead of a photo. HTML5 packages play it muted on a loop,
   cut to each format and kept under Google Ad Manager's 1 MB; **Bilde** uses a
@@ -1077,6 +1113,7 @@ banner-generator/
 │   ├── auth.js            Optional logins (AUTH=on)
 │   ├── image.js           Downscaling + the per-file byte budget (sharp)
 │   ├── html5.js           Campaign Manager 360 package builder
+│   ├── ntstor/            Norsk Tipping Storformat 980×400/980×600: export + package
 │   ├── safe-fetch.js      "Fetch from link" without reaching inside the network
 │   └── bulk/              Bulk: sheet + XLSX reading, link rewrites, photos,
 │                          background runs, ZIP delivery, /api/bulk routes
@@ -1150,6 +1187,7 @@ look in one place and both change — the preview is a faithful copy of the resu
 | `GET  /api/bulk/jobs/:id`        | Progress of a run                                    |
 | `DELETE /api/bulk/jobs/:id`      | Cancel (finished rows are kept)                      |
 | `GET  /bulk-assets/:file`        | A stored bulk photo (immutable)                      |
+| `POST /api/ntstor/export`        | `{doc, filename, outputType, format}` → Storformat ad, saved to history (uploads via `/api/puff/media`) |
 | `GET  /api/health`               | Status (browser connected?)                          |
 | `/api/native/…`                  | Native Premium: projects, versions, review, comments, export, publish, assets, brand kits, library, settings, sources, AI — see the header of [lib/native/routes.js](lib/native/routes.js), [sources/routes.js](lib/native/sources/routes.js) and [ai/routes.js](lib/native/ai/routes.js) |
 | `GET  /p/:token/`, `/api/review/:token…` | The advertiser's review link (no login)      |

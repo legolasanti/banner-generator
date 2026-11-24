@@ -1,0 +1,206 @@
+/* =========================================================================
+   ntstor-ui.css — the Norsk Tipping Storformat workspace (layout only; the
+   story cards, sliders and result reuse puff-ui.css, everything else the
+   shared ui.css and style.css). The ad itself is styled by assets/ntstor.css.
+   ========================================================================= */
+
+/* ---- 1 · Format: two cards with a small drawing of each layout ---------- */
+.ns-layouts { grid-template-columns: 1fr 1fr; }
+.ns-layouts .choice__opt { align-items: flex-start; }
+.ns-layout__shape {
+  position: relative;
+  display: block;
+  width: 98px;
+  height: 40px;
+  margin-bottom: var(--space-2);
+  border-radius: 3px;
+  background: #f1f1f1;
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.ns-layout__shape--duo { height: 60px; }
+.ns-layout__shape i {
+  position: absolute;
+  display: block;
+  border-radius: 1.5px;
+}
+/* 980×400: photo left, two text lines right. */
+.ns-layout__shape--wide i:nth-child(1) { left: 6%; top: 18%; width: 50%; height: 72%; background: var(--color-text-tertiary); }
+.ns-layout__shape--wide i:nth-child(2) {
+  left: 62%; top: 38%; width: 32%; height: 8%;
+  background: var(--color-text-secondary);
+  box-shadow: 0 6px 0 var(--color-text-secondary), 0 12px 0 var(--color-text-tertiary);
+}
+/* 980×600: two photos, a text line under each. */
+.ns-layout__shape--duo i:nth-child(1),
+.ns-layout__shape--duo i:nth-child(2) { top: 18%; width: 40%; height: 46%; background: var(--color-text-tertiary); }
+.ns-layout__shape--duo i:nth-child(1) { left: 6%; }
+.ns-layout__shape--duo i:nth-child(2) { left: 54%; }
+.ns-layout__shape--duo i:nth-child(3),
+.ns-layout__shape--duo i:nth-child(4) {
+  top: 72%; width: 36%; height: 6%;
+  background: var(--color-text-secondary);
+  box-shadow: 0 5px 0 var(--color-text-secondary);
+}
+.ns-layout__shape--duo i:nth-child(3) { left: 6%; }
+.ns-layout__shape--duo i:nth-child(4) { left: 54%; }
+.choice__opt.is-active .ns-layout__shape i:nth-child(1),
+.choice__opt.is-active .ns-layout__shape--duo i:nth-child(2) { background: var(--color-primary); }
+
+.ns-opts[hidden] { display: none; }
+.ns-opts .segmented { width: 100%; }
+.ns-opts .segmented .seg { flex: 1; }
+
+/* ---- 2 · Stories ------------------------------------------------------------ */
+.ns-story__title { margin-bottom: var(--space-3); }
+.ns-story[hidden] { display: none; }
+.ns-story__fields {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+.ns-story__fields .field:last-child { margin-bottom: 0; }
+/* Game above its odds line: the line is long, and it must be read whole. */
+.ns-row2 { display: block; }
+.ns-textarea--head { font-weight: var(--weight-bold); }
+
+/* ---- 3 · Appearance: background swatches + own colour ---------------------- */
+.ns-bgrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ns-swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ns-swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: border-color var(--duration) var(--ease), box-shadow var(--duration) var(--ease);
+}
+.ns-swatch:hover { border-color: var(--color-border-strong); }
+.ns-swatch.is-active { border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--color-focus-ring); color: var(--color-text); }
+.ns-swatch:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.ns-swatch__chip {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+.ns-bgrow .colorpick.is-active { box-shadow: 0 0 0 2px var(--color-focus-ring); border-radius: var(--radius-md); }
+
+/* ---- Stage ------------------------------------------------------------------ */
+.ns-stage__frame {
+  position: relative;
+  flex: none;
+  border-radius: 2px;
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+.ns-stage__ad,
+.ns-stage__hits {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.ns-stage__ad { pointer-events: none; }
+.ns-stage__ad .ns__empty { color: transparent; }
+
+/* One hit box per photo area. Labels are drawn at screen size by dividing by
+   the stage scale, so they stay readable however small the ad is shown. */
+.ns-hit {
+  position: absolute;
+  cursor: grab;
+  outline: 0 solid transparent;
+  transition: outline-color var(--duration-fast) var(--ease), background-color var(--duration-fast) var(--ease);
+}
+.ns-hit:hover { outline: calc(2px / var(--ns-scale, 1)) solid var(--color-primary-bright); }
+.ns-hit.is-dragging { cursor: grabbing; outline: calc(2px / var(--ns-scale, 1)) solid var(--color-primary); }
+.ns-hit.is-drop { outline: calc(3px / var(--ns-scale, 1)) solid var(--color-primary); background: rgba(26, 107, 26, 0.18); }
+.ns-hit.is-empty { cursor: pointer; }
+.ns-hit:focus-visible { outline: calc(3px / var(--ns-scale, 1)) solid var(--color-primary); outline-offset: calc(-3px / var(--ns-scale, 1)); }
+
+.ns-hit__tag,
+.ns-hit__hint,
+.ns-hit__empty,
+.ns-hit__busy {
+  position: absolute;
+  font-family: var(--font-sans);
+  font-size: calc(12px / var(--ns-scale, 1));
+  line-height: 1.35;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.ns-hit__tag {
+  left: calc(8px / var(--ns-scale, 1));
+  top: calc(8px / var(--ns-scale, 1));
+  padding: calc(2px / var(--ns-scale, 1)) calc(8px / var(--ns-scale, 1));
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.66);
+  color: #fff;
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease);
+}
+.ns-hit__hint {
+  left: 50%;
+  top: calc(8px / var(--ns-scale, 1));
+  transform: translateX(-50%);
+  padding: calc(3px / var(--ns-scale, 1)) calc(10px / var(--ns-scale, 1));
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1f2a1f;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease);
+}
+.ns-hit:hover .ns-hit__tag,
+.ns-hit.is-empty .ns-hit__tag,
+.ns-hit.is-dragging .ns-hit__tag { opacity: 1; }
+/* The hint sits top-centre so it never covers the Vinnersjanse line. */
+.ns-hit:hover:not(.is-empty):not(.is-busy) .ns-hit__hint { opacity: 1; }
+.ns-hit:hover:not(.is-empty) .ns-hit__tag { opacity: 0; }
+
+.ns-hit__empty {
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding-top: calc(18px / var(--ns-scale, 1));
+  color: #6b6b6b;
+  font-weight: 600;
+}
+.ns-hit.is-empty:not(.is-busy) .ns-hit__empty { display: flex; }
+
+.ns-hit__busy {
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(8px / var(--ns-scale, 1));
+  background: rgba(244, 244, 244, 0.84);
+  color: #1f2a1f;
+  font-weight: 600;
+}
+.ns-hit.is-busy .ns-hit__busy { display: flex; }
+.ns-hit__track {
+  width: 50%;
+  height: calc(4px / var(--ns-scale, 1));
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+}
+.ns-hit__bar { display: block; height: 100%; width: 4%; background: var(--color-primary); transition: width 160ms linear; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-hit,
+  .ns-hit__tag,
+  .ns-hit__hint,
+  .ns-hit__bar,
+  .ns-swatch { transition: none; }
+}

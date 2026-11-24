@@ -40,6 +40,8 @@
     product: F.DEFAULT_PRODUCT,
     // Houseads: "bannere" (the six formats) or "puff" (the 980×600 Artikkelpuff).
     houseMode: "bannere",
+    // Norsk Tipping: "bannere" (the three formats) or "stor" (980×400 / 980×600).
+    ntMode: "bannere",
     settings: JSON.parse(JSON.stringify(DEFAULTS)),
     imageDataUrl: null,
     imageBlob: null,
@@ -222,6 +224,7 @@
     viewBulk: $("#view-bulk"),
     viewLive: $("#view-live"),
     viewPuff: $("#view-puff"),
+    viewStor: $("#view-ntstor"),
     historyCount: $("#historyCount"),
 
     dropzone: $("#dropzone"),
@@ -1980,7 +1983,7 @@
       thumb.alt = entry.filename;
       thumb.src = "/" + entry.thumbnailPath;
       // Wide formats are shown whole (never cropped) so the design reads as it is.
-      if (entry.kind === "bulk" || entry.kind === "puff" || entry.kind === "wallpaper") thumb.classList.add("hcard__thumb--wide");
+      if (entry.kind === "bulk" || entry.kind === "puff" || entry.kind === "ntstor" || entry.kind === "wallpaper") thumb.classList.add("hcard__thumb--wide");
       thumb.onerror = () => { thumb.src = "assets/placeholder.svg"; };
 
       const body = document.createElement("div");
@@ -1992,7 +1995,7 @@
       const tag = document.createElement("span");
       tag.className = "hcard__tag";
       tag.textContent =
-        entry.kind === "wallpaper" ? "Wallpaper" : entry.kind === "bulk" ? "Bulk" : entry.kind === "live" ? "NT Live" : entry.kind === "puff" ? "Artikkelpuff" : F.getProduct(entry.product).label;
+        entry.kind === "wallpaper" ? "Wallpaper" : entry.kind === "bulk" ? "Bulk" : entry.kind === "live" ? "NT Live" : entry.kind === "puff" ? "Artikkelpuff" : entry.kind === "ntstor" ? "NT Storformat" : F.getProduct(entry.product).label;
       name.appendChild(tag);
       const head = document.createElement("div");
       head.className = "hcard__head";
@@ -2014,7 +2017,7 @@
       // HTML5», «Åpne i editoren». Entries generated as HTML5 keep both: the
       // images (also the backup images for CM360) and the ready-to-upload
       // packages.
-      const oneImage = entry.kind === "puff" || entry.product === "readpeak";
+      const oneImage = entry.kind === "puff" || entry.kind === "ntstor" || entry.product === "readpeak";
       const dl = button("a", oneImage ? "Last ned bilde" : "Last ned bilder");
       dl.download = "";
       dl.href = base;
@@ -2024,7 +2027,7 @@
       if (entry.kind === "bulk") {
         dl.href = base + "?layout=format";
         if (entry.outputType === "html") htmlHref = base + "?layout=format&type=html";
-      } else if (entry.kind === "puff") {
+      } else if (entry.kind === "puff" || entry.kind === "ntstor") {
         if (entry.htmlFiles) htmlHref = base + "?type=html";
       } else if (entry.htmlFiles) {
         htmlHref = base + "?set=all&type=html";
@@ -2049,6 +2052,10 @@
         puff: () => {
           setHouseMode("puff");
           window.PUFF.main.openProject("/" + entry.folderPath + entry.project);
+        },
+        ntstor: () => {
+          setNtMode("stor");
+          window.NTSTOR.main.openProject("/" + entry.folderPath + entry.project);
         },
         wallpaper: () => {
           if (!confirm("Åpne dette designet i Wallpaper-editoren? Det du jobber med nå, kan hentes tilbake med Angre.")) return;
@@ -2122,6 +2129,26 @@
     return /^#\/houseads\/puff\b/.test(location.hash || "") ? "puff" : "bannere";
   }
 
+  /** Norsk Tipping has two parts: the banners and Storformat ("#/norsktipping/stor"). */
+  function ntModeFromHash() {
+    return /^#\/norsktipping\/stor\b/.test(location.hash || "") ? "stor" : "bannere";
+  }
+
+  function markNtMode() {
+    $$("[data-nt-mode]").forEach((b) => {
+      const on = b.dataset.ntMode === state.ntMode;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  /** Switch Norsk Tipping between its banners and Storformat (a user choice). */
+  function setNtMode(mode, replace) {
+    state.ntMode = mode === "stor" ? "stor" : "bannere";
+    markNtMode();
+    switchTab("norsktipping", false, !replace);
+  }
+
   /** Switch Houseads between its banners and the Artikkelpuff (a user choice). */
   function setHouseMode(mode, replace) {
     state.houseMode = mode === "puff" ? "puff" : "bannere";
@@ -2140,7 +2167,8 @@
    */
   function switchTab(tab, focusTab, push) {
     const isPuff = tab === "houseads" && state.houseMode === "puff";
-    const hash = tab === "home" ? "#/" : isPuff ? "#/houseads/puff" : "#/" + tab;
+    const isStor = tab === "norsktipping" && state.ntMode === "stor";
+    const hash = tab === "home" ? "#/" : isPuff ? "#/houseads/puff" : isStor ? "#/norsktipping/stor" : "#/" + tab;
     if (location.hash !== hash) history[push ? "pushState" : "replaceState"](null, "", hash);
     state.shownHash = hash;
     const isHome = tab === "home";
@@ -2148,7 +2176,7 @@
     const isWallpaper = tab === "wallpaper";
     const isBulk = tab === "bulk";
     const isLive = tab === "live";
-    const isBuilder = !isHome && !isHistory && !isWallpaper && !isBulk && !isLive && !isPuff;
+    const isBuilder = !isHome && !isHistory && !isWallpaper && !isBulk && !isLive && !isPuff && !isStor;
     el.tabs.forEach((b) => {
       const active = b.dataset.tab === tab;
       b.classList.toggle("is-active", active);
@@ -2167,11 +2195,18 @@
     el.viewLive.classList.toggle("is-hidden", !isLive);
     el.viewPuff.classList.toggle("is-hidden", !isPuff);
     el.viewPuff.tabIndex = isPuff ? 0 : -1;
+    el.viewStor.classList.toggle("is-hidden", !isStor);
+    el.viewStor.tabIndex = isStor ? 0 : -1;
     el.viewNew.tabIndex = isBuilder ? 0 : -1;
     el.viewHistory.tabIndex = isHistory ? 0 : -1;
     if (isHome) return;
     if (isHistory) {
       loadHistory();
+      return;
+    }
+    // Storformat is its own workspace inside Norsk Tipping, built on first use.
+    if (isStor) {
+      if (window.NTSTOR && window.NTSTOR.main) window.NTSTOR.main.activate();
       return;
     }
     // The Artikkelpuff is its own workspace inside Houseads, built on first use.
@@ -2210,6 +2245,10 @@
     const tab = tabFromHash();
     // Back/Forward can fire both events for one step; act once.
     if (!tab || location.hash === state.shownHash) return;
+    if (tab === "norsktipping") {
+      state.ntMode = ntModeFromHash();
+      markNtMode();
+    }
     if (tab === "houseads") {
       state.houseMode = houseModeFromHash();
       $$("[data-house-mode]").forEach((b) => {
@@ -2248,8 +2287,10 @@
     document.addEventListener("click", (e) => {
       const btn = e.target.closest && e.target.closest("[data-house-mode]");
       if (btn) setHouseMode(btn.dataset.houseMode);
+      const nt = e.target.closest && e.target.closest("[data-nt-mode]");
+      if (nt) setNtMode(nt.dataset.ntMode);
     });
-    window.ABC = Object.assign(window.ABC || {}, { setHouseMode });
+    window.ABC = Object.assign(window.ABC || {}, { setHouseMode, setNtMode });
   }
 
   // -------- settings --------------------------------------------------------
@@ -2596,6 +2637,8 @@
     applyProduct(state.product);
     state.houseMode = houseModeFromHash();
     $$("[data-house-mode]").forEach((b) => b.classList.toggle("is-active", b.dataset.houseMode === state.houseMode));
+    state.ntMode = ntModeFromHash();
+    markNtMode();
     switchTab(tabFromHash() || "home");
     loadHistory();
     // Wallpaper exports land in the same history.
@@ -2603,6 +2646,7 @@
     window.addEventListener("bulk:exported", loadHistory);
     window.addEventListener("live:exported", loadHistory);
     window.addEventListener("puff:exported", loadHistory);
+    window.addEventListener("ntstor:exported", loadHistory);
     // Text-size rules saved from the Bulk tab apply here at once.
     window.addEventListener("autofit:rules", (e) => {
       state.settings.autoFit = e.detail || {};

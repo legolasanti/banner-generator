@@ -1,0 +1,207 @@
+/* =========================================================================
+   ntstor.css — Norsk Tipping Storformat 980×400 / 980×600 (see ntstor.js for
+   the geometry). Boxes are positioned by the renderer from the measured
+   layout, so the preview, the backup image and the HTML5 package are the
+   same picture.
+
+   The font URLs are relative to this file: public/assets/fonts/ for the app
+   and the Puppeteer template, and fonts/ next to index.html in the package,
+   where this stylesheet is inlined.
+   ========================================================================= */
+
+@font-face {
+  font-family: "Arimo";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("fonts/arimo-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Arimo";
+  font-style: normal;
+  font-weight: 700;
+  font-display: block;
+  src: url("fonts/arimo-latin-700-normal.woff2") format("woff2");
+}
+
+.ns {
+  position: relative;
+  overflow: hidden;
+  background: #f4f4f4;
+  color: #1f1f1f;
+  font-family: "Arimo", Arial, "Liberation Sans", Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-kerning: normal;
+}
+.ns *,
+.ns *::before,
+.ns *::after {
+  box-sizing: border-box;
+}
+
+.ns a,
+a.ns__exit,
+a.ns__head,
+a.ns__item {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.ns__exit {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.ns__item {
+  display: block;
+}
+
+/* ---- Header: ANNONSE + 18+ | Hjelpelinjen.no ------------------------------ */
+.ns__head {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 40px;
+  display: block;
+}
+.ns--duo .ns__head { height: 60px; }
+
+.ns__label {
+  position: absolute;
+  white-space: nowrap;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #1f1f1f;
+}
+
+.ns__age {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  line-height: 1;
+}
+.ns__age-circle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #000000;
+  color: #ffffff;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.ns__age-text {
+  color: #111111;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+}
+.ns__mark {
+  flex: none;
+  display: block;
+}
+img.ns__mark--img {
+  width: auto;
+  object-fit: contain;
+}
+
+/* ---- Photo / video -------------------------------------------------------- */
+.ns__media {
+  position: absolute;
+  overflow: hidden;
+  background: #e2e2e2;
+}
+.ns__img {
+  position: absolute;
+  display: block;
+  max-width: none;
+  object-fit: fill;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.ns__empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 700 14px/1 "Arimo", Arial, sans-serif;
+  letter-spacing: 0.02em;
+  color: #9a9a9a;
+  background: repeating-linear-gradient(-45deg, #ececec 0 12px, #e5e5e5 12px 24px);
+}
+
+/* Vinnersjanse on the photo, bottom-right. The odds line is regulatory text:
+   it never wraps, and the strip keeps it readable on any photo. «dark» and
+   «light» are the Canva look (bare text) for photos that allow it. */
+.ns__vinner {
+  position: absolute;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+  font-weight: 400;
+  letter-spacing: 0.1px;
+}
+.ns--vinner-strip .ns__vinner {
+  padding: 4px 9px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.58);
+  color: #ffffff;
+}
+.ns--vinner-dark .ns__vinner {
+  color: #111111;
+  text-shadow: 0 0 6px rgba(255, 255, 255, 0.7);
+}
+.ns--vinner-light .ns__vinner {
+  color: #ffffff;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.55);
+}
+
+/* ---- Text ------------------------------------------------------------------- */
+.ns__text {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.ns__text--top { justify-content: flex-start; }
+.ns__text--center { justify-content: center; }
+.ns__text--bottom { justify-content: flex-end; }
+
+.ns__headline,
+.ns__ingress {
+  flex: none;
+  margin: 0;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  hyphens: manual;
+}
+.ns__headline {
+  font-weight: 700;
+  color: #111111;
+  letter-spacing: -0.012em;
+  text-decoration: underline transparent;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.1em;
+}
+.ns__headline.is-placeholder { color: #b8b8b8; }
+.ns__ingress {
+  font-weight: 400;
+  color: #3a3a3a;
+}
+
+/* Hover: the headline underlines itself, the way a front-page article title
+   does on abcnyheter.no. One link on the 980×400 (anywhere counts), one per
+   story on the 980×600. Screenshots never carry it. */
+.ns__exit:hover .ns__headline,
+.ns__exit:focus-visible .ns__headline,
+.ns__item:hover .ns__headline,
+.ns__item:focus-visible .ns__headline {
+  text-decoration-color: currentColor;
+}

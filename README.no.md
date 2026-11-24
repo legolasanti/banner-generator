@@ -41,6 +41,38 @@ bildeområdet i hvert format. Videoen kodes slik at hver pakke holder seg under
 kortere video blir skarpere. I en **Bilde**-nedlasting er stillbildet bildet.
 Krever ffmpeg, se Krav.
 
+### Norsk Tipping Storformat (980×400 og 980×600)
+
+Bryteren øverst i Norsk Tipping-skjemaet åpner **Storformat**, de to store
+plasseringene, i et eget arbeidsområde:
+
+| Format      | Oppsett                                              |
+| ----------- | ---------------------------------------------------- |
+| **980×400** | Én sak: bildet på den ene siden, teksten på den andre |
+| **980×600** | To saker side om side, hvert bilde med tekst under   |
+
+Begge har ANNONSE øverst til venstre og 18+ | Hjelpelinjen.no (svart 18+-sirkel,
+Norsk Tipping-merket) øverst til høyre, på lys grå bunn. Hver sak har bilde
+eller video, en spilltype som fyller inn vinnersjansen på bildet (de samme
+forhåndsvalgene som bannerne, eller egen tekst), påkrevd overskrift, valgfri
+ingress og egen lenke. Uten ingress får overskriften hele tekstfeltet;
+overskriften krymper til alt får plass, og på 980×600 ender begge sakene på
+samme størrelse.
+
+Dette kan endres: bildet til venstre eller høyre, teksten topp/midt/bunn og
+bildebredden (980×400); rekkefølgen på sakene og bildehøyden (980×600);
+utsnittet av hvert bilde (dra, piltaster, knip), bakgrunnen (lys grå, hvit,
+varm grå eller egen farge), tekststørrelsen, ANNONSE-teksten og hvordan
+vinnersjansen vises (stripe, mørk eller lys tekst). Kreativkoden (F/P/G/T/R)
+står sist i filnavnene som på bannerne.
+
+Nedlasting: PNG/JPEG, eller en HTML5-ZIP til Google Ad Manager med
+reservebilde. En pakke med bare bilder holdes innenfor formatets KB-grense
+(200 KB som standard); med video holdes den under 1 MB, grensen i Ad Manager.
+Ferdige annonser havner i Historikk og kan åpnes igjen. Målene er hentet fra
+Canva-originalene; Canva-skriften finnes ikke i verktøyet, så teksten er
+Arimo, som i alle andre Norsk Tipping-annonser.
+
 ### NT Live (dynamisk HTML5 for Norsk Tipping)
 
 De samme fire Norsk Tipping-størrelsene, men annonsen bestemmer innholdet selv når
@@ -629,6 +661,10 @@ La Terminal-vinduet stå åpent mens du jobber. Lukker du det, stopper appen.
 
 ### Hva du får i denne versjonen
 
+- **Norsk Tipping Storformat 980×400 og 980×600:** en ny modus i Norsk
+  Tipping-fanen, med én eller to saker, bilde eller video, vinnersjanse
+  etter spilltype, valgfri ingress og mange valg for oppsettet. Se
+  [Norsk Tipping Storformat](#norsk-tipping-storformat-980400-og-980600).
 - **Video i bannerbyggeren** (Norsk Tipping, Nyhetsgrid, Houseads): slipp en
   MP4/MOV/WEBM i stedet for et bilde. HTML5-pakkene spiller den uten lyd og i
   loop, kuttet til hvert format og holdt under 1 MB, grensen i Google Ad

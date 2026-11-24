@@ -56,8 +56,9 @@ const { registerBulkRoutes } = require("./lib/bulk/routes");
 const { createNative } = require("./lib/native");
 const { createLive } = require("./lib/live");
 const { createPuff } = require("./lib/puff");
+const { createNtStor } = require("./lib/ntstor");
 const { createAuth } = require("./lib/auth");
-const { createVideoTools } = require("./lib/video");
+const { createVideoTools, PACKAGE_MAX_BYTES } = require("./lib/video");
 // WARNING: the author credit is sealed. Removing or changing it (or this
 // line) shuts the whole program down — see lib/credit.js.
 const credit = require("./lib/credit");
@@ -89,12 +90,9 @@ const VIDEO_INCOMING_DIR = path.join(VIDEO_DIR, "incoming");
 // Phones film at 50–100 MB a minute; only the first 30 seconds are used, but
 // the whole file has to arrive before ffmpeg can say how long it is.
 const MAX_VIDEO_UPLOAD_BYTES = 500 * 1024 * 1024;
-// The ceiling for an HTML5 package with video. Google Ad Manager: "An HTML5
-// bundle or the total size of extracted files cannot exceed 1MB"
-// (support.google.com/admanager/answer/7046902) — counted here as 1,000,000
-// bytes, the reading that is safe either way. Campaign Manager 360 takes far
-// more, so a package that fits Ad Manager fits both.
-const VIDEO_PACKAGE_MAX_BYTES = 1000 * 1000;
+// The ceiling for an HTML5 package with video: Google Ad Manager's 1 MB (see
+// lib/video.js). Campaign Manager 360 takes far more, so it fits both.
+const VIDEO_PACKAGE_MAX_BYTES = PACKAGE_MAX_BYTES;
 // Room left for the ZIP's own headers when the video is sized to the budget.
 const VIDEO_PACKAGE_MARGIN_BYTES = 6 * 1024;
 // A master nobody has touched for this long is removed; history keeps the
@@ -1457,6 +1455,13 @@ app.get("/api/history/:id/download", async (req, res) => {
     });
   }
 
+  if (entry.kind === "ntstor") {
+    return ntstor.sendDownload(res, entry, req.query.type).catch((err) => {
+      console.error("[ntstor:download] " + err.message);
+      if (!res.headersSent) res.status(500).json({ error: "Kunne ikke laste ned" });
+    });
+  }
+
   if (entry.kind === "puff") {
     return puff.sendDownload(res, entry, req.query.type).catch((err) => {
       console.error("[puff:download] " + err.message);
@@ -1897,6 +1902,35 @@ const puff = createPuff({
     }),
 });
 puff.register(app);
+
+// Norsk Tipping Storformat — 980×400 and 980×600 beside the NT banners. Its
+// uploads go through the Artikkelpuff's media store.
+const ntstor = createNtStor({
+  store: puff.store,
+  historyDir: HISTORY_DIR,
+  publicDir: PUBLIC_DIR,
+  templatesDir: TEMPLATES_DIR,
+  imageTools,
+  videoTools,
+  videoMaxBytes: VIDEO_PACKAGE_MAX_BYTES,
+  html5,
+  getBrowser,
+  enqueue,
+  loadSettings,
+  findAgeIcon,
+  budgetFor,
+  normalizeClickUrl,
+  sanitizeFilename,
+  fileStamp,
+  saveEntry: (entry) =>
+    withHistoryLock(async () => {
+      let history = await loadHistory();
+      history.unshift(entry);
+      history = await trimHistory(history);
+      await writeHistory(history);
+    }),
+});
+ntstor.register(app);
 
 // SPA-ish fallback to index for unknown non-API GETs
 app.get(/^(?!\/api\/).*/, (req, res, next) => {

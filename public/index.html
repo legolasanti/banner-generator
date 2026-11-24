@@ -23,6 +23,8 @@
     <link rel="stylesheet" href="live/live-ui.css" />
     <link rel="stylesheet" href="assets/puff.css" />
     <link rel="stylesheet" href="puff/puff-ui.css" />
+    <link rel="stylesheet" href="assets/ntstor.css" />
+    <link rel="stylesheet" href="ntstor/ntstor-ui.css" />
     <link rel="stylesheet" href="/shared/credit/credit.css" data-abc-credit-css>
   </head>
   <body>
@@ -49,7 +51,7 @@
           <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
         </button>
         <span class="tabs__sep" aria-hidden="true"></span>
-        <button class="tab" data-tab="norsktipping" id="tab-norsktipping" role="tab" aria-selected="false" aria-controls="view-new" tabindex="-1" title="Norsk Tipping-bannere i 3 formater, med vinnersjanse og 18+-merke">Norsk Tipping</button>
+        <button class="tab" data-tab="norsktipping" id="tab-norsktipping" role="tab" aria-selected="false" aria-controls="view-new" tabindex="-1" title="Norsk Tipping-bannere i 3 formater, og Storformat 980×400 og 980×600, med vinnersjanse og 18+-merke">Norsk Tipping</button>
         <button class="tab" data-tab="readpeak" id="tab-readpeak" role="tab" aria-selected="false" aria-controls="view-new" tabindex="-1" title="Nyhetsgrid 190×190 på forsiden, for alle annonsører">Nyhetsgrid</button>
         <button class="tab" data-tab="houseads" id="tab-houseads" role="tab" aria-selected="false" aria-controls="view-new" tabindex="-1" title="ABC Nyheters egne annonser i 6 formater, og Artikkelpuff 980×600 med tre saker">Houseads</button>
         <span class="tabs__sep" aria-hidden="true"></span>
@@ -96,11 +98,11 @@
             <div class="home__grid home__grid--3">
               <a class="tool" href="#/norsktipping">
                 <span class="tool__formats" aria-hidden="true">
-                  <i style="--w:580;--h:500"></i><i style="--w:320;--h:400"></i><i style="--w:190;--h:190"></i>
+                  <i style="--w:580;--h:500"></i><i style="--w:320;--h:400"></i><i style="--w:190;--h:190"></i><i style="--w:980;--h:400"></i>
                 </span>
                 <span class="tool__title">Norsk Tipping</span>
-                <span class="tool__desc">Spillbannere med vinnersjanse, 18+-merke og «Annonse» lagt på automatisk.</span>
-                <span class="tool__meta"><span class="badge">3 formater</span><span class="badge">Bilde · HTML5</span></span>
+                <span class="tool__desc">Spillbannere med vinnersjanse, 18+-merke og «Annonse» lagt på automatisk – og Storformat 980×400 og 980×600.</span>
+                <span class="tool__meta"><span class="badge">3 formater</span><span class="badge">Storformat</span><span class="badge">Bilde · HTML5</span></span>
                 <span class="tool__go">Lag bannere <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span>
               </a>
               <a class="tool" href="#/readpeak">
@@ -213,6 +215,12 @@
                 <p class="form__desc" id="productDesc"></p>
                 <!-- Houseads only: the six banner formats here, or the
                      980×600 Artikkelpuff (its own workspace, #view-puff). -->
+                <!-- Norsk Tipping only: the three banners here, or Storformat
+                     980×400 / 980×600 (its own workspace, #view-ntstor). -->
+                <div class="segmented segmented--block house-mode" data-when="norsktipping" role="group" aria-label="Norsk Tipping-type">
+                  <button type="button" class="seg is-active" data-nt-mode="bannere" aria-pressed="true">Bannere · 3 formater</button>
+                  <button type="button" class="seg" data-nt-mode="stor" aria-pressed="false">Storformat · 2 formater</button>
+                </div>
                 <div class="segmented segmented--block house-mode" data-when="houseads" role="group" aria-label="Houseads-type">
                   <button type="button" class="seg is-active" data-house-mode="bannere" aria-pressed="true">Bannere · 6 formater</button>
                   <button type="button" class="seg" data-house-mode="puff" aria-pressed="false">Artikkelpuff · 980×600</button>
@@ -567,6 +575,10 @@
            Built by puff/main.js the first time it is opened. -->
       <section class="view is-hidden" id="view-puff" role="tabpanel" aria-labelledby="tab-houseads" tabindex="-1"></section>
 
+      <!-- Norsk Tipping Storformat 980×400 / 980×600. Built by ntstor/main.js
+           the first time it is opened. -->
+      <section class="view is-hidden" id="view-ntstor" role="tabpanel" aria-labelledby="tab-norsktipping" tabindex="-1"></section>
+
       <!-- NT Live: dynamic Norsk Tipping creatives. Built by live/main.js the
            first time the tab is opened. -->
       <section class="view is-hidden" id="view-live" role="tabpanel" aria-labelledby="tab-live" tabindex="-1"></section>
@@ -775,6 +787,10 @@
     <script src="puff/stage.js"></script>
     <script src="puff/panel.js"></script>
     <script src="puff/main.js"></script>
+    <script src="assets/ntstor.js"></script>
+    <script src="ntstor/stage.js"></script>
+    <script src="ntstor/panel.js"></script>
+    <script src="ntstor/main.js"></script>
     <script src="assets/video-frame.js"></script>
     <script src="app.js"></script>
     <script src="/shared/session.js"></script>
