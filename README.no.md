@@ -60,7 +60,9 @@ overskriften krymper til alt får plass, og på 980×600 ender begge sakene på
 samme størrelse.
 
 Dette kan endres: bildet til venstre eller høyre, teksten topp/midt/bunn og
-bildebredden (980×400); rekkefølgen på sakene og bildehøyden (980×600);
+bildets bredde og høyde (980×400 – på 400 px går bildet fra øverste til nederste
+kant, og ANNONSE og 18+ flytter over teksten); rekkefølgen på sakene og
+bildenes bredde og høyde (980×600);
 utsnittet av hvert bilde (dra, piltaster, knip), bakgrunnen (lys grå, hvit,
 varm grå eller egen farge), tekststørrelsen, ANNONSE-teksten og hvordan
 vinnersjansen vises (stripe, mørk eller lys tekst). Kreativkoden (F/P/G/T/R)
@@ -69,7 +71,8 @@ står sist i filnavnene som på bannerne.
 Nedlasting: PNG/JPEG, eller en HTML5-ZIP til Google Ad Manager med
 reservebilde. En pakke med bare bilder holdes innenfor formatets KB-grense
 (200 KB som standard); med video holdes den under 1 MB, grensen i Ad Manager.
-Ferdige annonser havner i Historikk og kan åpnes igjen. Målene er hentet fra
+Ferdige annonser havner i Historikk og kan åpnes igjen. I HTML5-pakken er hele
+annonsen klikkbar: 980×400 er én lenke, 980×600 én per halvdel. Målene er hentet fra
 Canva-originalene; Canva-skriften finnes ikke i verktøyet, så teksten er
 Arimo, som i alle andre Norsk Tipping-annonser.
 

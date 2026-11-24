@@ -64,8 +64,10 @@
       stories: 1,
       margin: 24,
       header: { cy: 20, labelSize: 19, badge: 25 },
-      // The photo: Canva has 528×331 from y 39; the width can be changed.
-      media: { y: 40, w: 528, h: 332, minW: 440, maxW: 600 },
+      // The photo: Canva has 528×331 from y 39. Width and height can be
+      // changed; at the full 400 the photo runs from the top edge to the
+      // bottom edge, and the header moves over to the text column.
+      media: { y: 40, w: 528, h: 332, minW: 440, maxW: 600, minH: 260, maxH: 400, bottom: 28 },
       gap: 38, // photo ↔ text column
       head: { size: 38, lh: 1.3 },
       ingress: { size: 20, lh: 1.4, gap: 14 },
@@ -82,9 +84,10 @@
       stories: 2,
       margin: 55,
       header: { cy: 30, labelSize: 21, badge: 29 },
-      // Two 400 px photos 70 px apart; the height can be changed (more photo,
-      // less text, or the other way round).
-      media: { y: 69, w: 400, h: 306, minH: 250, maxH: 340 },
+      // Two 400 px photos 70 px apart. The height can be changed (more photo,
+      // less text, or the other way round), and the width: the pair stays
+      // centred with the same 70 px between, so the side margins give.
+      media: { y: 69, w: 400, h: 306, minH: 250, maxH: 340, minW: 340, maxW: 430 },
       gap: 70,
       textGap: 18, // photo ↔ text
       bottom: 28,
@@ -146,7 +149,9 @@
       flip: false,
       valign: "center",
       mediaW: LAYOUTS.wide.media.w,
+      wideH: LAYOUTS.wide.media.h,
       mediaH: LAYOUTS.duo.media.h,
+      duoW: LAYOUTS.duo.media.w,
       textScale: TEXT_SCALE.def,
       vinnerStyle: "strip",
       tags: {},
@@ -232,8 +237,11 @@
       label: text(d.label == null ? DEFAULT_LABEL : d.label, 40).replace(/\n/g, " "),
       flip: d.flip === true,
       valign: ["top", "center", "bottom"].indexOf(d.valign) !== -1 ? d.valign : "center",
+      // 980×400 photo width × height, 980×600 photo height × width.
       mediaW: Math.round(clamp(d.mediaW, wide.minW, wide.maxW, wide.w)),
+      wideH: Math.round(clamp(d.wideH, wide.minH, wide.maxH, wide.h)),
       mediaH: Math.round(clamp(d.mediaH, duo.minH, duo.maxH, duo.h)),
+      duoW: Math.round(clamp(d.duoW, duo.minW, duo.maxW, duo.w)),
       textScale: Math.round(clamp(d.textScale, TEXT_SCALE.min, TEXT_SCALE.max, TEXT_SCALE.def) * 100) / 100,
       vinnerStyle: ["strip", "dark", "light"].indexOf(d.vinnerStyle) !== -1 ? d.vinnerStyle : "strip",
       tags: normalizeTags(d.tags),
@@ -250,34 +258,55 @@
 
   // ---- geometry ----------------------------------------------------------------
   /**
-   * Where everything sits for this document: per story the photo box and the
-   * text box, in ad pixels.
+   * Where everything sits for this document: the header, and per story the
+   * photo box, the text box and the click area, in ad pixels.
    */
   function geometry(docInput) {
     var doc = normalizeDoc(docInput);
     var L = LAYOUTS[doc.layout];
     var boxes = [];
+    var header = { labelX: L.margin, badgeRight: L.margin, cy: L.header.cy };
     if (L.key === "wide") {
+      var m = L.media;
       var mw = doc.mediaW;
+      var mh = doc.wideH;
+      // Up to the Canva height the photo stays centred on its band; above it
+      // the photo grows towards both edges and reaches them at 400.
+      var extra = L.height - m.h; // the 40 px above + 28 px below
+      var mediaY = mh <= m.h ? m.y + (m.h - mh) / 2 : m.y * (1 - (mh - m.h) / extra);
       var tw = L.width - 2 * L.margin - mw - L.gap;
       var mediaX = doc.flip ? L.width - L.margin - mw : L.margin;
       var textX = doc.flip ? L.margin : L.margin + mw + L.gap;
+      // A photo that reaches into the header band pushes ANNONSE and the 18+
+      // lockup over the text column, and the text below them.
+      var headerBottom = L.header.cy + L.header.badge / 2;
+      var tall = mediaY < headerBottom + 4;
+      if (tall) header = { labelX: textX, badgeRight: L.width - textX - tw, cy: L.header.cy };
+      var textTop = tall ? headerBottom + 14 : mediaY;
+      var textBottom = Math.min(mediaY + mh, L.height - 20);
       boxes.push({
-        media: { x: mediaX, y: L.media.y, w: mw, h: L.media.h },
-        text: { x: textX, y: L.media.y, w: tw, h: L.media.h, valign: doc.valign },
+        media: { x: mediaX, y: mediaY, w: mw, h: mh },
+        text: { x: textX, y: textTop, w: tw, h: textBottom - textTop, valign: doc.valign },
+        hit: { x: 0, y: 0, w: L.width, h: L.height },
       });
     } else {
-      var mh = doc.mediaH;
-      var textY = L.media.y + mh + L.textGap;
+      var w = doc.duoW;
+      var h = doc.mediaH;
+      var margin = (L.width - L.gap - 2 * w) / 2;
+      var textY = L.media.y + h + L.textGap;
+      header = { labelX: margin, badgeRight: margin, cy: L.header.cy };
       for (var i = 0; i < L.stories; i++) {
-        var x = L.margin + i * (L.media.w + L.gap);
+        var x = margin + i * (w + L.gap);
         boxes.push({
-          media: { x: x, y: L.media.y, w: L.media.w, h: mh },
-          text: { x: x, y: textY, w: L.media.w, h: L.height - L.bottom - textY, valign: "top" },
+          media: { x: x, y: L.media.y, w: w, h: h },
+          text: { x: x, y: textY, w: w, h: L.height - L.bottom - textY, valign: "top" },
+          // Each story is clickable on its whole half of the ad, margins and
+          // header included, so there is no dead zone anywhere.
+          hit: { x: (i * L.width) / 2, y: 0, w: L.width / 2, h: L.height },
         });
       }
     }
-    return { layout: L, width: L.width, height: L.height, stories: boxes };
+    return { layout: L, width: L.width, height: L.height, header: header, stories: boxes };
   }
 
   /**
@@ -385,12 +414,12 @@
   }
 
   /** 18+ in a black circle, «Hjelpelinjen.no», the Norsk Tipping mark. */
-  function ageBadge(parent, L, opts) {
+  function ageBadge(parent, L, header, opts) {
     var hgt = L.header.badge;
     var parts = ageParts(opts.ageText);
     var badge = el("span", "ns__age", parent);
-    badge.style.right = px(L.margin);
-    badge.style.top = px(L.header.cy - hgt / 2);
+    badge.style.right = px(header.badgeRight);
+    badge.style.top = px(header.cy - hgt / 2);
     badge.style.height = px(hgt);
     badge.style.gap = px(hgt * 0.3);
     if (parts.lead) {
@@ -492,21 +521,27 @@
     var frame = o.exits && single ? el("a", "ns__exit", root) : root;
     if (o.exits && single) frame.setAttribute("data-exit", "1");
 
-    var head = el(o.exits && !single ? "a" : "div", "ns__head", frame);
-    if (o.exits && !single) head.setAttribute("data-exit", "1");
+    // The header is never a link of its own: on the 980×400 it sits inside
+    // the one exit, on the 980×600 a click on it falls through to the story
+    // whose half it is on.
+    var head = el("div", "ns__head", frame);
     var label = el("span", "ns__label", head);
     label.textContent = doc.label || DEFAULT_LABEL;
-    label.style.left = px(L.margin);
-    label.style.top = px(L.header.cy - L.header.labelSize * 0.6);
+    label.style.left = px(g.header.labelX);
+    label.style.top = px(g.header.cy - L.header.labelSize * 0.6);
     label.style.fontSize = px(L.header.labelSize);
     label.style.lineHeight = px(L.header.labelSize * 1.2);
-    ageBadge(head, L, o);
+    ageBadge(head, L, g.header, o);
 
     activeStories(doc).forEach(function (story, i) {
       var box = g.stories[i];
       var item = el(o.exits && !single ? "a" : "div", "ns__item", frame);
       item.setAttribute("data-story", String(i));
-      if (o.exits && !single) item.setAttribute("data-exit", String(i + 1));
+      if (o.exits && !single) {
+        item.setAttribute("data-exit", String(i + 1));
+        var hit = el("span", "ns__hit", item);
+        setBox(hit, box.hit);
+      }
 
       var media = el("div", "ns__media", item);
       setBox(media, box.media);

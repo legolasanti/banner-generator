@@ -60,8 +60,9 @@ whole text area; the headline shrinks until everything fits, and on the
 980×600 both stories end at the same size.
 
 What can be changed: the photo left or right, the text top/middle/bottom and
-the photo width (980×400); the order of the stories and the photo height
-(980×600); the crop of each photo (drag, arrow keys, pinch), the background
+the photo width and height (980×400 — at 400 px the photo runs from the top
+edge to the bottom edge and ANNONSE and 18+ move over the text); the order of
+the stories and the photo width and height (980×600); the crop of each photo (drag, arrow keys, pinch), the background
 (light grey, white, warm grey or any colour), the text size, the ANNONSE
 wording and the look of the Vinnersjanse line (strip, dark or light text). The
 creative code (F/P/G/T/R) ends the filenames like on the banners.
@@ -69,7 +70,8 @@ creative code (F/P/G/T/R) ends the filenames like on the banners.
 Downloads: a PNG/JPEG, or an HTML5 ZIP for Google Ad Manager with the backup
 image. A package with photos only is held to the format's KB limit (200 KB by
 default); with video it is held under Ad Manager's 1 MB. Finished ads land in
-Historikk and can be opened again. The geometry is measured from the Canva
+Historikk and can be opened again. In the HTML5 package the whole ad is
+clickable: the 980×400 is one link, the 980×600 one per half. The geometry is measured from the Canva
 originals; the Canva typeface is not available to the tool, so the text is
 Arimo, like every other Norsk Tipping ad.
 

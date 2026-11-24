@@ -130,12 +130,21 @@
     var mediaW = slider("Bildebredde", { min: Ad.LAYOUTS.wide.media.minW, max: Ad.LAYOUTS.wide.media.maxW, step: 2 }, function (v) {
       app.setDoc({ mediaW: v });
     });
+    var wideH = slider("Bildehøyde", { min: Ad.LAYOUTS.wide.media.minH, max: Ad.LAYOUTS.wide.media.maxH, step: 2 }, function (v) {
+      app.setDoc({ wideH: v });
+    });
     var wideOpts = h(
       "div.ns-opts",
       null,
       h("div.field", null, h("span.field__label", null, "Bildet"), side.node),
       h("div.field", null, h("span.field__label", null, "Teksten", h("span.field__hint", null, "loddrett ved siden av bildet")), valign.node),
-      h("div.field", null, mediaW.node, h("p.field__help", null, "Bredere bilde gir smalere tekstspalte. Canva-originalen er 528 px."))
+      h(
+        "div.field",
+        null,
+        mediaW.node,
+        wideH.node,
+        h("p.field__help", null, "Bredere bilde gir smalere tekstspalte. På 400 px høyde går bildet fra kant til kant, og ANNONSE og 18+ flytter over teksten. Canva-originalen er 528×332.")
+      )
     );
 
     // 980×600: swap the two stories, photo height.
@@ -146,11 +155,20 @@
     var mediaH = slider("Bildehøyde", { min: Ad.LAYOUTS.duo.media.minH, max: Ad.LAYOUTS.duo.media.maxH, step: 2 }, function (v) {
       app.setDoc({ mediaH: v });
     });
+    var duoW = slider("Bildebredde", { min: Ad.LAYOUTS.duo.media.minW, max: Ad.LAYOUTS.duo.media.maxW, step: 2 }, function (v) {
+      app.setDoc({ duoW: v });
+    });
     var duoOpts = h(
       "div.ns-opts",
       null,
       h("div.field", null, h("span.field__label", null, "Rekkefølge"), h("div.row", null, swap)),
-      h("div.field", null, mediaH.node, h("p.field__help", null, "Høyere bilder gir mindre plass til teksten under. Canva-originalen er 306 px."))
+      h(
+        "div.field",
+        null,
+        duoW.node,
+        mediaH.node,
+        h("p.field__help", null, "Bredere bilder gir smalere marger på sidene; høyere bilder gir mindre plass til teksten under. Canva-originalen er 400×306.")
+      )
     );
 
     refs.format = function (doc, busy) {
@@ -165,8 +183,12 @@
       valign.set(doc.valign);
       setValue(mediaW.input, doc.mediaW);
       mediaW.out.textContent = doc.mediaW + " px";
+      setValue(wideH.input, doc.wideH);
+      wideH.out.textContent = doc.wideH + " px";
       setValue(mediaH.input, doc.mediaH);
       mediaH.out.textContent = doc.mediaH + " px";
+      setValue(duoW.input, doc.duoW);
+      duoW.out.textContent = doc.duoW + " px";
       swap.disabled = busy.some(function (b) { return b != null; });
     };
     return h(

@@ -70,6 +70,13 @@ a.pf__item {
   display: block;
 }
 
+/* Each story's whole click area in the HTML5 creative (see SLOTS[].hit in
+   puff.js), under its photo and headline, so there is no dead zone. */
+.pf__hit {
+  position: absolute;
+  display: block;
+}
+
 .pf__media {
   position: absolute;
   overflow: hidden;

@@ -89,6 +89,33 @@ test("980×400 options: the photo flips sides and changes width", () => {
   assert.equal(Stor.normalizeDoc({ mediaW: 1 }).mediaW, Stor.LAYOUTS.wide.media.minW);
 });
 
+test("980×400 height: at 400 the photo runs edge to edge and the header moves over the text", () => {
+  const g = Stor.geometry({ layout: "wide", wideH: 400 });
+  const s = g.stories[0];
+  assert.equal(s.media.y, 0);
+  assert.equal(s.media.h, 400);
+  assert.equal(g.header.labelX, s.text.x, "ANNONSE starts the text column");
+  assert.ok(s.text.y > g.header.cy + 12, "the text starts below the header");
+  const flipped = Stor.geometry({ layout: "wide", wideH: 400, flip: true });
+  assert.equal(980 - flipped.header.badgeRight, flipped.stories[0].text.x + flipped.stories[0].text.w, "18+ ends the text column");
+  // At the Canva height nothing moves.
+  const canva = Stor.geometry({ layout: "wide", wideH: 332 });
+  assert.equal(canva.stories[0].media.y, 40);
+  assert.equal(canva.header.labelX, 24);
+  assert.equal(Stor.normalizeDoc({ wideH: 999 }).wideH, 400);
+});
+
+test("980×600 width: the pair stays centred with the same gap", () => {
+  for (const w of [340, 400, 430]) {
+    const [a, b] = Stor.geometry({ layout: "duo", duoW: w }).stories;
+    assert.equal(a.media.w, w);
+    assert.equal(b.media.x - (a.media.x + w), 70);
+    assert.equal(a.media.x, 980 - (b.media.x + w), "equal side margins");
+    assert.equal(a.text.w, w, "the text is as wide as its photo");
+  }
+  assert.equal(Stor.normalizeDoc({ duoW: 9999 }).duoW, 430);
+});
+
 test("980×600 options: a taller photo leaves less text room", () => {
   const tall = Stor.geometry({ layout: "duo", mediaH: 340 }).stories[0];
   const short = Stor.geometry({ layout: "duo", mediaH: 250 }).stories[0];
@@ -307,6 +334,64 @@ test("a real export of each layout, through Chrome", { skip: !sharp || !puppetee
       assert.ok(fs.existsSync(path.join(dir, "history", entry.id, "project.json")));
     }
     assert.equal(saved.length, 2);
+
+    // Every point of each package is a link — and the right one: the
+    // 980×400 is one exit, the 980×600 splits down the middle.
+    for (const entry of saved) {
+      const zip = fs.readFileSync(path.join(dir, "history", entry.id, entry.htmlFiles.ntstor));
+      const out = fs.mkdtempSync(path.join(os.tmpdir(), "ntstor-pkg-"));
+      for (const [name, buf] of Object.entries(unzip(zip))) {
+        fs.mkdirSync(path.dirname(path.join(out, name)), { recursive: true });
+        fs.writeFileSync(path.join(out, name), buf);
+      }
+      const L = Stor.LAYOUTS[entry.layout];
+      const page = await browser.newPage();
+      await page.setViewport({ width: L.width, height: L.height });
+      await page.goto("file://" + path.join(out, "index.html"), { waitUntil: "load" });
+      const misses = await page.evaluate((w, hgt) => {
+        const bad = [];
+        for (let y = 2; y < hgt; y += 14) {
+          for (let x = 2; x < w; x += 14) {
+            const a = document.elementFromPoint(x, y);
+            const exit = a && a.closest("a[data-exit]");
+            const want = exit && document.querySelectorAll("a[data-exit]").length > 1 ? (x < w / 2 ? "1" : "2") : "1";
+            if (!exit || exit.getAttribute("data-exit") !== want) bad.push([x, y, exit && exit.getAttribute("data-exit")]);
+          }
+        }
+        return bad;
+      }, L.width, L.height);
+      await page.close();
+      assert.deepEqual(misses.slice(0, 5), [], entry.layout + ": points without the right link");
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("Artikkelpuff: every point below the header belongs to a story", { skip: !puppeteer, timeout: 60000 }, async (t) => {
+  const browser = await launch();
+  if (!browser) return t.skip("no Chrome to launch");
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 980, height: 600 });
+    const assets = path.join(__dirname, "../public/assets");
+    await page.setContent('<!DOCTYPE html><html><head><style>body{margin:0}</style></head><body><div id="r"></div></body></html>');
+    await page.addStyleTag({ path: path.join(assets, "puff.css") });
+    await page.addScriptTag({ path: path.join(assets, "puff.js") });
+    const misses = await page.evaluate(() => {
+      const doc = window.PuffAd.emptyDoc();
+      doc.slots.forEach((s, i) => (s.headline = "Sak " + (i + 1)));
+      window.PuffAd.render(document.getElementById("r"), doc, { mode: "package", exits: true, resolve: () => "" });
+      const bad = [];
+      for (let y = 2; y < 600; y += 12) {
+        for (let x = 2; x < 980; x += 12) {
+          const a = document.elementFromPoint(x, y);
+          if (!(a && a.closest("a[data-exit]"))) bad.push([x, y]);
+        }
+      }
+      return bad;
+    });
+    assert.deepEqual(misses.slice(0, 5), [], "dead points in the Artikkelpuff");
   } finally {
     await browser.close();
   }

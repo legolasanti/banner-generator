@@ -40,21 +40,27 @@
 
   // Story slots, in reading order. `box` is the photo/video area, `head` the
   // headline under it (top edge of the text box, size and line height in px).
+  // `hit` is the story's whole click area in the HTML5 creative: the lead
+  // takes the left column, the two side stories split the right one at the
+  // gap between them, so no part of the ad below the header is dead.
   var SLOTS = [
     {
       key: "main",
+      hit: { x: 0, y: 62, w: 662, h: 538 },
       name: "Hovedsak",
       box: { x: 32, y: 68, w: 620, h: 413 },
       head: { x: 32, y: 490, w: 620, size: 33.07, lh: 36, lines: 2 },
     },
     {
       key: "s2",
+      hit: { x: 662, y: 62, w: 318, h: 246 },
       name: "Sak 2",
       box: { x: 672, y: 68, w: 276, h: 183 },
       head: { x: 672, y: 257, w: 276, size: 19.27, lh: 20.8, lines: 2 },
     },
     {
       key: "s3",
+      hit: { x: 662, y: 308, w: 318, h: 292 },
       name: "Sak 3",
       box: { x: 672, y: 318, w: 276, h: 183 },
       head: { x: 672, y: 508.5, w: 276, size: 19.27, lh: 20.8, lines: 2 },
@@ -367,7 +373,11 @@
       var spec = SLOTS[i];
       var item = el(o.exits ? "a" : "div", "pf__item pf__item--" + spec.key, root);
       item.setAttribute("data-slot", String(i));
-      if (o.exits) item.setAttribute("data-exit", String(i + 1));
+      if (o.exits) {
+        item.setAttribute("data-exit", String(i + 1));
+        var hit = el("span", "pf__hit", item);
+        setBox(hit, spec.hit);
+      }
       var media = el("div", "pf__media", item);
       setBox(media, spec.box);
       media.appendChild(mediaNode(slot, spec, mode, resolve, i));
