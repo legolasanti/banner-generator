@@ -699,6 +699,9 @@ Leave the Terminal window open while you work. Closing it stops the app.
 
 ### What you get in this version
 
+- **Photo from a link in the Storformat and the Artikkelpuff:** every story
+  card has «Lim inn bildelenke (URL) · Hent», like the banner builder. The
+  builders no longer run wider than a phone screen.
 - **The Storformat way of working, everywhere:**
   - **Banner builder** (Norsk Tipping, Nyhetsgrid, Houseads): crop the photo
     right on the previews (drag, arrow keys, + / −, pinch, double-click to

@@ -150,7 +150,101 @@
     return (Math.round(s * 10) / 10).toFixed(1).replace(".", ",") + " s";
   }
 
+  /**
+   * A photo from a link, as a File the upload path takes like any dropped
+   * file. The server fetches it (/api/fetch-image, the banner builder's
+   * route: SSRF-checked, the type read from the bytes).
+   * @param {string} url
+   * @returns {Promise<File>}
+   */
+  function fetchFromUrl(url) {
+    return fetch("/api/fetch-image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: url }),
+    })
+      .then(function (res) {
+        return res.json().then(function (body) {
+          if (!res.ok) throw new Error(body.error || "Kunne ikke hente bildet");
+          return body;
+        });
+      })
+      .then(function (body) {
+        return fetch(body.dataUrl)
+          .then(function (r) {
+            return r.blob();
+          })
+          .then(function (blob) {
+            var ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif" }[body.mimetype] || "jpg";
+            return new File([blob], (body.name || "bilde") + "." + ext, { type: body.mimetype || blob.type });
+          });
+      });
+  }
+
+  /**
+   * «Lim inn bildelenke · Hent» for a story card, the same row the banner
+   * builder and the Bulk editor have. onFile(File) gets the fetched photo.
+   * @param {Function} onFile
+   * @param {string} label   what the link is for, for screen readers
+   */
+  function linkRow(onFile, label) {
+    var h = window.WPE.util.h;
+    var err = h("p.field__error", { role: "alert", hidden: true });
+    var input = h("input.input.input--sm", {
+      type: "url",
+      spellcheck: "false",
+      inputmode: "url",
+      placeholder: "Lim inn bildelenke (URL)",
+      "aria-label": label || "Bildelenke (URL)",
+    });
+    var btn = h("button.btn-ghost.btn-sm", { type: "button" }, h("span.fetch-spinner", { "aria-hidden": "true" }), h("span.fetch-label", null, "Hent"));
+    var showError = function (text) {
+      err.textContent = text;
+      err.hidden = !text;
+      input.setAttribute("aria-invalid", text ? "true" : "false");
+    };
+    var run = function () {
+      var url = input.value.trim();
+      if (!url) {
+        showError("Lim inn lenken til et bilde først.");
+        input.focus();
+        return;
+      }
+      showError("");
+      btn.disabled = true;
+      btn.classList.add("is-loading");
+      fetchFromUrl(url)
+        .then(function (file) {
+          input.value = "";
+          onFile(file);
+        })
+        .catch(function (e) {
+          showError(
+            String(e.message || "Kunne ikke hente bildet").replace(/\.?$/, ".") +
+              " Bruk lenken til selve bildet (høyreklikk → «Kopier bildeadresse»)."
+          );
+        })
+        .then(function () {
+          btn.disabled = false;
+          btn.classList.remove("is-loading");
+        });
+    };
+    btn.addEventListener("click", run);
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        run();
+      }
+    });
+    input.addEventListener("input", function () {
+      showError("");
+    });
+    return h("div.pu-link", null, h("div.pu-link__row", null, input, btn), err);
+  }
+
   PUFF.media = {
+    fetchFromUrl: fetchFromUrl,
+    linkRow: linkRow,
     classify: classify,
     assign: window.PuffAd.assignSlots,
     upload: upload,

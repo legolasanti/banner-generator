@@ -680,6 +680,9 @@ La Terminal-vinduet stå åpent mens du jobber. Lukker du det, stopper appen.
 
 ### Hva du får i denne versjonen
 
+- **Bilde fra lenke i Storformat og Artikkelpuff:** hvert sakskort har «Lim
+  inn bildelenke (URL) · Hent», som bannerbyggeren. Byggerne er ikke lenger
+  bredere enn en mobilskjerm.
 - **Storformat-måten å jobbe på, overalt:**
   - **Bannerbyggeren** (Norsk Tipping, Nyhetsgrid, Houseads): beskjær bildet
     rett i forhåndsvisningen (dra, piltaster, + / −, knip, dobbeltklikk for å

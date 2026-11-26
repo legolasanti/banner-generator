@@ -179,6 +179,10 @@
           h("div.pu-slot__actions", null, btnSwap, btnUp, btnDown, btnRemove)
         )
       ),
+      // Or a photo from a link, straight into this story.
+      M.linkRow(function (f) {
+        app.addFiles([f], i);
+      }, spec.name + " – bildelenke"),
       controls,
       warn
     );

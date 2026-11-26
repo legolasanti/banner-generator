@@ -305,6 +305,10 @@
         thumb,
         h("div.pu-slot__body", null, file, h("div.pu-slot__actions", null, btnSwap, btnRemove))
       ),
+      // Or a photo from a link, straight into this story.
+      M.linkRow(function (f) {
+        app.addFiles([f], i);
+      }, (i === 0 ? "Sak 1" : "Sak 2") + " – bildelenke"),
       controls,
       warn,
       h(

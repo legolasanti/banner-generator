@@ -909,7 +909,7 @@ body {
   body { overflow: auto; }
   .main { height: auto; flex: none; }
   .view { height: auto; }
-  .workspace { grid-template-columns: 1fr; height: auto; }
+  .workspace { grid-template-columns: minmax(0, 1fr); height: auto; }
   .form__scroll { overflow: visible; }
   .workspace > .panel { overflow: visible; }
   .previews__list { overflow: visible; }
